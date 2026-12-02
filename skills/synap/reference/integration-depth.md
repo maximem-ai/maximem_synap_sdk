@@ -78,6 +78,8 @@ One hint is NOT in the five: a `context_request` event (via `send_message`) with
 
 Persistence: only `user_message` and `assistant_message` become conversation history and, at compaction, long-term memory. Reasoning, tool calls and tool results are short-lived hints (the 80 most recent events, gone 30 minutes after the last one).
 
+Documents are a separate decision from the path: if the app has files, manuals, contracts or a knowledge base, wire the document upload and the document read on either path (`ingestion.md`, Documents and files).
+
 ## 5. Report the choice
 
 `onboard report integrating in_progress --detail "path=implicit"` (or `path=explicit-no` when the human said no, `path=explicit-host` when the host cannot run the stream); keep it short and free of personal data. Repeat it in the final report: "stream ON by default", or "human said no because ...", or "host cannot run it".

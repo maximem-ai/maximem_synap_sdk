@@ -65,7 +65,7 @@ Synap gives your agents memory that lasts across conversations, sessions and dev
 | Memory engine: ingestion, entity resolution, retrieval, anticipation | — | ✅ runs here |
 | What you need | `pip install maximem-synap` | an [API key](https://www.maximem.ai/synap). Free Trial plan: 12,500 credits/month, 1 agent, no card required ([pricing](https://www.maximem.ai/synap/pricing)) |
 
-Every plan, including the free one, gets every Synap capability. Plans differ on volume and support, not features.
+Every plan, including the free one, gets the core Synap capabilities. Plans differ mainly on volume and support; a few advanced features, such as bringing your own model key, premium document parsers, knowledge queries and document navigation, are on Pro and above.
 
 ---
 
@@ -350,7 +350,7 @@ Understand the system before building on it:
 
 Drop-in instructions that teach coding agents how to wire Synap into your codebase. Install steps are in [Using a coding agent?](#using-a-coding-agent).
 
-- **[Synap skill for Claude Code](skills/synap/)**: SDK setup, scoping (User/Customer/Client), ingestion, retrieval, and one-page wiring guides for all supported frameworks.
+- **[Synap skill for Claude Code](skills/synap/)**: SDK setup, scoping (User/Customer/Client), ingestion (conversations and documents), retrieval with citations, and one-page wiring guides for all supported frameworks.
 - **[Synap skill for Codex](skills/synap-codex/)**: the same guide, packaged for Codex (`~/.agents/skills/synap`).
 
 ---

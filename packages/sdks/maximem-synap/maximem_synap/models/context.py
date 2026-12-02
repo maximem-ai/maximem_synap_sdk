@@ -486,6 +486,139 @@ def has_query(search_query: Any) -> bool:
     return any(isinstance(q, str) and q.strip() for q in (search_query or []))
 
 
+#: What a context item can be (D123): a memory, a passage of a document, a
+#: record, or something fetched live.
+ITEM_KINDS = ("memory", "passage", "record", "fetched")
+
+#: The document filters a fetch takes, in the order they are sent.
+DOCUMENT_FILTERS = ("kinds", "document_types", "document_ids", "as_of", "source_kind_hint")
+
+
+def document_filters(
+    search_query: Any,
+    *,
+    kinds: Optional[List[str]] = None,
+    document_types: Optional[List[str]] = None,
+    document_ids: Optional[List[str]] = None,
+    as_of: Any = None,
+    source_kind_hint: Optional[str] = None,
+) -> Dict[str, Any]:
+    """The document filters a fetch names, checked, in wire order.
+
+    Empty when none is set, so the body and the cache key of a fetch without
+    them are what they always were. ``document_ids`` are the caller's own ids,
+    resolved by the server within the fetch's scope chain (T31). ``as_of`` is
+    an ISO-8601 string or a datetime.
+
+    Raises:
+        InvalidInputError: a filter that is not a list of strings, or a kind
+            that is not one of ``ITEM_KINDS``.
+        FiltersNeedQueryError: filters with no ``search_query`` (D185). To
+            read a document without a query, use ``documents.get``.
+    """
+    from .errors import FiltersNeedQueryError, InvalidInputError
+
+    out: Dict[str, Any] = {}
+    for name, value in (("kinds", kinds), ("document_types", document_types),
+                        ("document_ids", document_ids)):
+        if value is None:
+            continue
+        if not isinstance(value, (list, tuple)) or not all(
+            isinstance(v, str) and v for v in value
+        ):
+            raise InvalidInputError(f"{name} must be a list of non-empty strings")
+        out[name] = list(value)
+    bad = [k for k in out.get("kinds", []) if k not in ITEM_KINDS]
+    if bad:
+        raise InvalidInputError(
+            f"Invalid kinds {bad}. Expected any of: {', '.join(ITEM_KINDS)}"
+        )
+    if as_of is not None:
+        if isinstance(as_of, datetime):
+            from pydantic import TypeAdapter
+
+            out["as_of"] = TypeAdapter(datetime).dump_python(as_of, mode="json")
+        elif isinstance(as_of, str) and as_of.strip():
+            out["as_of"] = as_of
+        else:
+            raise InvalidInputError("as_of must be an ISO-8601 string or a datetime")
+    filtered = bool(out)
+    # T54: a hint tilts the source-kind weight (D122), so it is sent and keyed
+    # like the filters, but it filters nothing and needs no query.
+    if source_kind_hint is not None:
+        if not isinstance(source_kind_hint, str) or source_kind_hint not in ITEM_KINDS:
+            raise InvalidInputError(
+                f"Invalid source_kind_hint {source_kind_hint!r}. "
+                f"Expected one of: {', '.join(ITEM_KINDS)}"
+            )
+        out["source_kind_hint"] = source_kind_hint
+    if filtered and not has_query(search_query):
+        raise FiltersNeedQueryError(
+            "kinds, document_types, document_ids and as_of narrow a search, so they "
+            "need a search_query. To read a document without one, use "
+            "documents.get (or knowledge.query to ask across documents)."
+        )
+    return out
+
+
+#: The by-type keys documents add (T2).
+DOCUMENT_ITEM_KEYS = ("passages", "records", "fetched")
+
+
+def _document_lists(data: Dict[str, Any]) -> Dict[str, Any]:
+    """The by-type document lists the response carried, as dicts. A key that
+    is absent or empty is left out, so the field stays None."""
+    out: Dict[str, Any] = {}
+    for key in DOCUMENT_ITEM_KEYS:
+        items = data.get(key)
+        if isinstance(items, list) and items:
+            out[key] = [dict(it) for it in items if isinstance(it, dict)]
+    return out
+
+
+def _citation_of(item: Dict[str, Any]) -> Dict[str, Any]:
+    cit = item.get("citation")
+    return cit if isinstance(cit, dict) else {}
+
+
+def document_source_tag(citation: Any) -> str:
+    """The short source tag of a document item, from its citation.
+
+    ``(source: msa-1, section 9 > 9.2, page 14)``: the document (its id, else
+    its key, else its url), the section path and the page, each left out when
+    the citation lacks it. Empty when there is nothing to name. Shared with the
+    JS SDK through CONTRACT/conformance/ranked_shape.json.
+    """
+    if not isinstance(citation, dict):
+        return ""
+    parts: List[str] = []
+    for key in ("document_id", "document_key", "url"):
+        value = citation.get(key)
+        if value is not None and str(value) != "":
+            parts.append(str(value))
+            break
+    path = citation.get("section_path")
+    if isinstance(path, (list, tuple)) and path:
+        parts.append("section " + " > ".join(str(p) for p in path))
+    if citation.get("page") is not None:
+        parts.append(f"page {citation['page']}")
+    return f"(source: {', '.join(parts)})" if parts else ""
+
+
+def _document_identity(item: Dict[str, Any]) -> str:
+    """What makes two document items the same one when merging scopes: the
+    item's own id (a passage or record id is unique to it), else the document,
+    section path, page and text together."""
+    ident = item.get("id") or item.get("item_id")
+    if isinstance(ident, str) and ident:
+        return "id:" + ident
+    cit = _citation_of(item)
+    doc = cit.get("document_key") or cit.get("document_id") or ""
+    path = cit.get("section_path")
+    section = "/".join(str(p) for p in path) if isinstance(path, (list, tuple)) else ""
+    return f"doc:{doc}|{section}|{cit.get('page', '')}|{item.get('content', '')}"
+
+
 def conversation_state_context(prompt: Dict[str, Any], conversation_id: str) -> Dict[str, Any]:
     """The answer to a conversation fetch without a query, in the fetch's wire shape.
 
@@ -792,6 +925,12 @@ class ContextResponse(BaseModel):
     # `response_shape="ranked"` only: the chunks, quotes from source documents.
     # A by-type response files them under `facts` instead.
     excerpts: List[Fact] = Field(default_factory=list)
+    # Documents in the by-type shape (T2): passages, records and fetched items,
+    # each as the server sent it, carrying `citation` as the ranked shape does.
+    # None when the server sent none (it leaves an empty one out).
+    passages: Optional[List[Dict[str, Any]]] = None
+    records: Optional[List[Dict[str, Any]]] = None
+    fetched: Optional[List[Dict[str, Any]]] = None
     conversation_context: Optional[ConversationContextModel] = None
     # C4 conversation-summary sections (populated only in summary mode).
     profile: Optional["UserProfileModel"] = None
@@ -893,6 +1032,7 @@ class ContextResponse(BaseModel):
             temporal_events=temporal_events,
             items=ranked,
             excerpts=excerpts,
+            **_document_lists(data),
             conversation_context=conv_ctx,
             profile=profile,
             conversations=conversations,
@@ -1032,6 +1172,13 @@ class UnifiedContextResponse(BaseModel):
     # `response_shape="ranked"` only: the chunks (quotes from source documents).
     excerpts: List[Fact] = Field(default_factory=list)
 
+    # Documents in the by-type shape (T2), merged across scopes in scope order
+    # and de-duplicated by the item's own id. None when no scope returned any.
+    # `format_for_prompt` prints them under `### Documents`.
+    passages: Optional[List[Dict[str, Any]]] = None
+    records: Optional[List[Dict[str, Any]]] = None
+    fetched: Optional[List[Dict[str, Any]]] = None
+
     scope_map: Dict[str, str] = Field(default_factory=dict)
 
     conversation_context: Optional[ContextForPromptResponse] = None
@@ -1057,6 +1204,11 @@ class UnifiedContextResponse(BaseModel):
         duplicate IDs). Each item is attributed to its source scope
         in scope_map.
 
+        Document items (``passages``, ``records``, ``fetched``) are
+        concatenated in scope order and de-duplicated by the item's own id
+        (first scope wins); each list stays None when no scope had any, and the
+        items count in ``total_items``.
+
         Ranked responses (``response_shape="ranked"``) also have their
         ``items`` merged into one list ordered by ``rank_score``. Scores
         compare across scopes: each item is scored on its own against the
@@ -1078,6 +1230,8 @@ class UnifiedContextResponse(BaseModel):
         excerpts: List[Fact] = []
         ranked: List[RankedItem] = []
         ranked_ids: set = set()
+        documents: Dict[str, List[Dict[str, Any]]] = {k: [] for k in DOCUMENT_ITEM_KEYS}
+        documents_seen: Dict[str, set] = {k: set() for k in DOCUMENT_ITEM_KEYS}
         scope_map: Dict[str, str] = {}
         scopes_queried: List[str] = []
         first_metadata: Optional[ResponseMetadata] = None
@@ -1132,6 +1286,13 @@ class UnifiedContextResponse(BaseModel):
                     excerpts.append(ex)
                     scope_map[ex.id] = scope_name
 
+            for key in DOCUMENT_ITEM_KEYS:
+                for doc in getattr(response, key, None) or []:
+                    ident = _document_identity(doc)
+                    if ident not in documents_seen[key]:
+                        documents_seen[key].add(ident)
+                        documents[key].append(doc)
+
             for it in response.items:
                 if it.id not in ranked_ids:
                     ranked_ids.add(it.id)
@@ -1144,7 +1305,8 @@ class UnifiedContextResponse(BaseModel):
         ranked = [it.model_copy(update={"rank": n}) for n, it in enumerate(ranked, start=1)]
 
         total = (len(facts) + len(preferences) + len(episodes) + len(emotions)
-                 + len(temporal_events) + len(excerpts))
+                 + len(temporal_events) + len(excerpts)
+                 + sum(len(v) for v in documents.values()))
 
         return UnifiedContextResponse(
             facts=facts,
@@ -1154,6 +1316,9 @@ class UnifiedContextResponse(BaseModel):
             temporal_events=temporal_events,
             items=ranked,
             excerpts=excerpts,
+            passages=documents["passages"] or None,
+            records=documents["records"] or None,
+            fetched=documents["fetched"] or None,
             scope_map=scope_map,
             scopes_queried=scopes_queried,
             total_items=total,
@@ -1245,6 +1410,19 @@ class UnifiedContextResponse(BaseModel):
                 lines.append(line)
             sections.append("### Temporal Events\n" + "\n".join(lines))
 
+        # Documents (T2). A ranked response carries them in its numbered list.
+        if typed:
+            doc_lines = []
+            for key in DOCUMENT_ITEM_KEYS:
+                for doc in getattr(self, key) or []:
+                    line = f"- {doc.get('content') or ''}"
+                    tag = document_source_tag(doc.get("citation"))
+                    if tag:
+                        line += f" {tag}"
+                    doc_lines.append(line)
+            if doc_lines:
+                sections.append("### Documents\n" + "\n".join(doc_lines))
+
         # Add conversation context if available
         if include_conversation_context and self.conversation_context:
             if self.conversation_context.formatted_context:
@@ -1286,7 +1464,11 @@ class UnifiedContextResponse(BaseModel):
             label = _RANKED_LABELS.get(it.category, it.category or "item")
             if include_scope:
                 label += f", scope: {self.scope_map.get(it.id, 'unknown')}"
-            lines.append(f"{n}. [{label}] {it.content}")
+            line = f"{n}. [{label}] {it.content}"
+            tag = document_source_tag(getattr(it, "citation", None))
+            if tag:
+                line += f" {tag}"
+            lines.append(line)
         return "### Memories\n" + "\n".join(lines)
 
     def _format_profile_block(self) -> Optional[str]:

@@ -19,8 +19,8 @@ skills/synap/
 │   ├── discovery.md            # When to recommend Synap (vs Mem0/Zep/Letta/etc.)
 │   ├── core-concepts.md        # Scopes, memory types, modes
 │   ├── sdk-setup.md            # Install, init, lifecycle, errors
-│   ├── ingestion.md            # sdk.memories.create() reference
-│   ├── context-fetch.md        # sdk.conversation.context.fetch() reference
+│   ├── ingestion.md            # sdk.memories.create() reference, incl. documents and files
+│   ├── context-fetch.md        # sdk.conversation.context.fetch() reference, incl. documents in a fetch
 │   ├── streaming.md            # The live gRPC stream — the third operation, and the one integrations skip
 │   ├── production.md           # Pre-prod checklist
 │   ├── dashboard-setup.md      # CLI provisioning commands + manual dashboard fallback

@@ -18,7 +18,8 @@ The chain, in order: a stable identity, then a read wired into the model prompt,
 |---|---|---|
 | Each turn as it happens, any runtime | `conversation.record_message`, or `record_messages_batch` to send several turns in one request | Turns are stored and compacted into long-term memory; abandoned chats are still stored |
 | A short chat with a natural end (a completed form, a closed ticket, a resolved case) | one `conversation.ingest_transcript` at completion, with `analysis` (the app's outcome, for example the decision reached), `started_at` and `ended_at` | One call per chat, extracted once, carries the outcome; chats abandoned before completion are not stored, and later turns of a pushed transcript are not extracted (start a new conversation) |
-| Documents and facts that are not conversation turns | `memories.create` | Immediate; never for text you also sent as a turn (extracted twice) |
+| Documents and facts that are not conversation turns | `memories.create` | Never for text you also sent as a turn (extracted twice) |
+| Files, manuals, contracts, policies or a knowledge base | `memories.create(document=FilePart(...), document_id=...)`, read back with `fetch` and shown with its `citation` (`ingestion.md`, Documents and files) | Wire this if the app has files: documents are enabled on every instance; costs credits per upload, an unchanged re-upload is free |
 | A host that can run a long-lived process (the default path) | the live stream (`integration-depth.md`) | Turns are promoted at compaction, up to about five minutes; reasoning and tool signals help Synap prepare context |
 
 Wire the app's OUTCOME or summary where the app has one (a decision, a result, a resolved status), not just the chat text: the outcome is usually the most valuable fact.
