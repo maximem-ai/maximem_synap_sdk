@@ -36,6 +36,14 @@ export interface UnifiedContext {
   items: RawContextItem[];
   /** `response_shape: "ranked"` only: the chunks (quotes from source documents). */
   excerpts: RawContextItem[];
+  /**
+   * Documents in the by-type shape (T2), merged across scopes in scope order
+   * and de-duplicated by the item's own id; null when no scope had any.
+   * Printed under `### Documents` by `formatForPrompt`.
+   */
+  passages: RawContextItem[] | null;
+  records: RawContextItem[] | null;
+  fetched: RawContextItem[] | null;
   /** item id -> the scope that supplied it. */
   scope_map: Record<string, string>;
   conversation_context: Json | null;
@@ -45,6 +53,54 @@ export interface UnifiedContext {
   scopes_queried: string[];
   total_items: number;
   metadata: Json | null;
+}
+
+/** The by-type document lists, in the order they print. */
+export const DOCUMENT_ITEM_KEYS = ['passages', 'records', 'fetched'] as const;
+
+function isRecord(value: unknown): value is Json {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The short source tag of a document item, from its citation:
+ * `(source: msa-1, section 9 > 9.2, page 14)`. Mirrors Python's
+ * `document_source_tag`; empty when the citation names nothing.
+ */
+export function documentSourceTag(citation: unknown): string {
+  if (!isRecord(citation)) return '';
+  const parts: string[] = [];
+  for (const key of ['document_id', 'document_key', 'url']) {
+    const value = citation[key];
+    if (value !== undefined && value !== null && String(value) !== '') {
+      parts.push(String(value));
+      break;
+    }
+  }
+  const path = citation['section_path'];
+  if (Array.isArray(path) && path.length > 0) {
+    parts.push(`section ${path.map((p) => String(p)).join(' > ')}`);
+  }
+  const page = citation['page'];
+  if (page !== undefined && page !== null) parts.push(`page ${String(page)}`);
+  return parts.length > 0 ? `(source: ${parts.join(', ')})` : '';
+}
+
+/**
+ * What makes two document items the same one across scopes: the item's own id,
+ * else the document, section path, page and text together. Mirrors Python's
+ * `_document_identity`.
+ */
+function documentIdentity(item: RawContextItem): string {
+  const id = item['id'] || item['item_id'];
+  if (typeof id === 'string' && id !== '') return `id:${id}`;
+  const cit = isRecord(item['citation']) ? item['citation'] : {};
+  const doc = cit['document_key'] || cit['document_id'] || '';
+  const path = cit['section_path'];
+  const section = Array.isArray(path) ? path.map((p) => String(p)).join('/') : '';
+  const page = cit['page'] === undefined || cit['page'] === null ? '' : String(cit['page']);
+  const content = item['content'] === undefined || item['content'] === null ? '' : String(item['content']);
+  return `doc:${String(doc)}|${section}|${page}|${content}`;
 }
 
 function itemId(item: RawContextItem): string | undefined {
@@ -68,6 +124,7 @@ export function mergeScopeResults(
   const out: UnifiedContext = {
     facts: [], preferences: [], episodes: [], emotions: [], temporal_events: [],
     items: [], excerpts: [],
+    passages: null, records: null, fetched: null,
     scope_map: {},
     conversation_context: null,
     profile: null,
@@ -76,6 +133,10 @@ export function mergeScopeResults(
     scopes_queried: [],
     total_items: 0,
     metadata: null,
+  };
+
+  const documentsSeen: Record<string, Set<string>> = {
+    passages: new Set(), records: new Set(), fetched: new Set(),
   };
 
   const rankedSeen = new Set<string>();
@@ -128,6 +189,17 @@ export function mergeScopeResults(
         out.excerpts.push(item);
       }
     }
+    for (const key of DOCUMENT_ITEM_KEYS) {
+      const docs = response[key];
+      if (!Array.isArray(docs)) continue;
+      for (const doc of docs as RawContextItem[]) {
+        const ident = documentIdentity(doc);
+        const seenDocs = documentsSeen[key]!;
+        if (seenDocs.has(ident)) continue;
+        seenDocs.add(ident);
+        (out[key] ??= []).push(doc);
+      }
+    }
     const ranked = response['items'];
     if (Array.isArray(ranked)) {
       for (const item of ranked as RawContextItem[]) {
@@ -145,7 +217,8 @@ export function mergeScopeResults(
   // equal scores keep scope order, as Python's does, and unscored items go last.
   out.items = sortByRankScore(rankedItems).map((item, n) => ({ ...item, rank: n + 1 }));
   out.total_items =
-    ITEM_COLLECTIONS.reduce((n, c) => n + out[c].length, 0) + out.excerpts.length;
+    ITEM_COLLECTIONS.reduce((n, c) => n + out[c].length, 0) + out.excerpts.length +
+    DOCUMENT_ITEM_KEYS.reduce((n, k) => n + (out[k]?.length ?? 0), 0);
   return out;
 }
 
@@ -201,7 +274,8 @@ export function formatForPrompt(ctx: UnifiedContext, options: FormatOptions = {}
     const lines = ranked.map((it, n) => {
       let label = rankedLabel(String(it['category'] ?? ''));
       if (includeScope) label += `, scope: ${scopeOf(ctx, it)}`;
-      return `${n + 1}. [${label}] ${String(it.content ?? '')}`;
+      const tag = documentSourceTag(it['citation']);
+      return `${n + 1}. [${label}] ${String(it.content ?? '')}${tag ? ` ${tag}` : ''}`;
     });
     sections.push(`### Memories\n${lines.join('\n')}`);
   }
@@ -265,6 +339,18 @@ export function formatForPrompt(ctx: UnifiedContext, options: FormatOptions = {}
       return bulletWithExtras(String(te.content ?? ''), extras);
     });
     sections.push(`### Temporal Events\n${lines.join('\n')}`);
+  }
+
+  // Documents (T2). A ranked response carries them in its numbered list.
+  if (typed) {
+    const docLines: string[] = [];
+    for (const key of DOCUMENT_ITEM_KEYS) {
+      for (const doc of ctx[key] ?? []) {
+        const tag = documentSourceTag(doc['citation']);
+        docLines.push(`- ${String(doc['content'] || '')}${tag ? ` ${tag}` : ''}`);
+      }
+    }
+    if (docLines.length > 0) sections.push(`### Documents\n${docLines.join('\n')}`);
   }
 
   if (includeConversationContext && ctx.conversation_context !== null) {

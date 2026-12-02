@@ -25,4 +25,4 @@ JS parity suites need monorepo-only fixtures and are skipped in this mirror.
 - packages/sdks/maximem-synap/tests/  Python SDK tests
 
 ## Adding Synap to a user's project
-Follow skills/synap/SKILL.md. It covers setup, scoping (client, customer, user, conversation), ingestion, retrieval, and one wiring guide per framework.
+Follow skills/synap/SKILL.md. It covers setup, scoping (client, customer, user, conversation), ingestion (conversations, plus documents and files with citations), retrieval, and one wiring guide per framework.

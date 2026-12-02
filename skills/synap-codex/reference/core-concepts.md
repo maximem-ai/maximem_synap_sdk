@@ -131,26 +131,30 @@ Pass `document_type` to tell the pipeline what extraction strategy to use:
 | `ai-chat-conversation` | LLM conversations with speaker labels (default) |
 | `document` | General prose |
 | `email` | Email threads |
-| `pdf` | PDF text |
-| `image` | Image descriptions / OCR text |
+| `pdf` | A PDF file (send a `FilePart`) |
+| `image` | An image file (send a `FilePart`) |
 | `audio` | Audio transcripts |
 | `meeting-transcript` | Meeting transcription |
 
-For `image` and `audio`, you provide the **text** (description, transcript, OCR output), not the raw binary.
+For `audio`, provide the transcript. Files (pdf, docx, xlsx, pptx, txt, md, csv, html, json, images, JSON Lines) go in as a `FilePart` and become documents; more types (`contract`, `policy`, `knowledge-article`, `report`, `financial-record`, `ticket`) are in `reference/ingestion.md`.
+
+## Documents: a second source beside conversations
+
+A conversation tells Synap what someone said; a **document** is reference material the agent should look up and quote: a policy, contract, manual, help article, invoice or export. Documents are enabled on every instance. Upload one with `memories.create(document=FilePart(...), document_id=...)`; the same `document_id` with changed bytes is a new version, identical bytes are free and unchanged. A document is filed at the scope you name (user, customer, or the whole client) and is read back through the same fetch as memories, as passages that each carry a `citation`. Use documents for files and knowledge bases, never conversation text stuffed with them. Needs Python 0.9.1 or JavaScript 0.9.0 or later. Detail: `reference/ingestion.md` (Documents and files) and `reference/context-fetch.md` (Documents in a fetch).
 
 ## Ingestion is async
 
 `sdk.memories.create()` returns immediately with an `ingestion_id` and `status="queued"`. Processing happens in the background and is typically done in seconds. You can:
 
-- Poll with `sdk.memories.status(ingestion_id=...)`
+- Poll with `sdk.memories.status(ingestion_id=...)`, or wait with `sdk.memories.wait_for_completion(ingestion_id)` (also reaches `completed` for a document)
 - Subscribe to webhooks (configure in dashboard) for completion events
 - Just keep going — most agents fire-and-forget on ingestion
 
-Don't `sleep()` waiting for ingestion to finish — that's an antipattern. Either subscribe to webhooks or don't block.
+Don't `sleep()` waiting for ingestion to finish; that's an antipattern. Use `wait_for_completion`, or don't block.
 
 ## Idempotency
 
-Pass a `document_id` if there's any chance you'll re-ingest the same content (webhook retries, edited transcripts). Synap will update the existing memory rather than duplicate it.
+Pass a `document_id` if there's any chance you'll re-ingest the same content (webhook retries, edited transcripts). Synap will update the existing memory rather than duplicate it. For a file the same `document_id` makes a new version when the bytes changed, and an unchanged re-upload is free.
 
 ```python
 await sdk.memories.create(

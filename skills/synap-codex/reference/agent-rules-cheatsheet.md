@@ -76,6 +76,7 @@ Prefix every path with `https://docs.maximem.ai`. "Re-visit" says when to open t
 | Patterns by agent type | /patterns/multi-tenant-saas, /patterns/rag-user-history, /patterns/replay-history, /patterns/slack-bot, /patterns/voice-agent-livekit, /patterns/graceful-degradation, /cookbook/overview (then the cookbook page closest to the agent: b2b-sdr, b2b-salesforce, consumer-uber, consumer-amazon, personal-ai-coach, personal-ai-companion, support-tier-escalation, voice-concierge, whatsapp-single-campaign) | When the repo matches the pattern; before step 9 for graceful-degradation |
 | Privacy and data control | /guides/pii-protection, /guides/erasure, /guides/instance-visibility, /dashboard/pii-and-data-controls | When the human names compliance or sensitive data |
 | Production and errors | /guides/production-checklist, /sdk/error-handling, /sdk-reference/errors, /resources/performance-limits | Before step 9, and on any error |
+| Documents and files | /concepts/documents, /concepts/citations, /capture/files, /sdk-reference/documents/list, /sdk-reference/documents/get, /sdk-reference/documents/versions, /sdk-reference/documents/original, /sdk-reference/documents/read, /sdk-reference/documents/document-index, /sdk-reference/knowledge/describe, /sdk-reference/knowledge/query, /guides/agent-query-and-navigation, /guides/import-memory-records | When the app has files, manuals, contracts or a knowledge base; before and after each document call |
 | Credits and instances | /sdk-reference/credits/get-balance, /sdk-reference/credits/estimate | On a credits error |
 | Dashboard (optional view) | /dashboard/overview | Only if the human asks |
 
@@ -253,13 +254,14 @@ Production default: `long-range` ingest, `fast` retrieve.
 4. **Write failures surface.** Don't silently swallow; the agent will lose memory.
 5. **Stable user/customer IDs.** Use deterministic immutable identifiers. Never display names.
 6. **Speaker labels in conversation documents.** `User:` / `Assistant:` prefixes are required for correct attribution.
-7. **Don't `sleep()` waiting for ingestion.** Use webhooks or fire-and-forget.
+7. **Don't `sleep()` waiting for ingestion.** Use `memories.wait_for_completion(ingestion_id)` or fire-and-forget.
 8. **Never hardcode credentials.** `SYNAP_API_KEY` must come from a secret manager.
 9. **Separate instances per environment.** Don't share dev/staging/prod instances.
 10. **Provision only through the CLI procedure above**, never from application code, and never create or delete workspaces or touch billing or members.
 11. **Open the stream in a long-lived process.** `listen()` at startup, the five events per turn, `stop_listening()` at shutdown. Finishing an integration with read and write only is the most common way it delivers nothing.
 12. **Read the instance mode, never guess it.** `GET /api/v1/auth/whoami` → `user_context_isolation`. `equals_customer` = B2C, send `user_id` alone; `strict` = B2B, send both ids. Never pass the user id as a `customer_id` to fill the field, and never send both "to be safe": on B2C that is an HTTP 400 on every call.
 13. **Detect a deeper scope ladder, never assume it.** whoami's `scope_ladder` block (read through `await sdk.get_scope_ladder()`, Python SDK 0.7.1 / JS SDK 0.7.1 or later; 0.7.0 fails on the customer scope when a path is sent) lists the levels. On a default ladder send ids only. On a deeper one build the arguments with `ladder.address([...])` (`read_kwargs()` / `write_kwargs()`), which refuses before any request if the path would be refused. Never hand-write a path on a default ladder, and never guess a level key.
+14. **Files and knowledge bases are documents.** Upload with `memories.create(document=FilePart(path=...), document_id=...)` (Python 0.9.1 or JavaScript 0.9.0 or later), never as text stuffed into conversation turns. One stable `document_id` per document: a changed re-upload is a new version, an identical one is free. Wait with `wait_for_completion`, not sleep loops. Show the `citation` on every document passage you quote. Never upload secrets or credentials as documents. Handle HTTP 402 (`InsufficientCreditsForDocumentError`: tell the human, do not loop), 415 and 413. Detail: `reference/ingestion.md`, `reference/context-fetch.md`.
 
 ## Supported framework integrations
 

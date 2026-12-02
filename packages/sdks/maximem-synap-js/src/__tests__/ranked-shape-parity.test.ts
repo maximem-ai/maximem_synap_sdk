@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildFetchRequest, fetchContext } from '../context/fetch.js';
-import { applyResponseShape, wireCategory, wireRankScore } from '../context/ranked.js';
+import { applyResponseShape, wireCategory, wireRankScore, type ResponseShape } from '../context/ranked.js';
 import { formatForPrompt, mergeScopeResults } from '../context/unified.js';
 import type { FetchOptions, RawContext, RawContextItem } from '../context/types.js';
 import { InvalidInputError } from '../errors.js';
@@ -31,8 +31,9 @@ const corpus = JSON.parse(
   }>;
   merge_cases: Array<{
     name: string; scopes: Array<[string, string]>; include_scope: boolean;
+    response_shape?: string;
     expected: { items: unknown[]; scope_map: Record<string, string>; total_items: number;
-      formatted_context: string };
+      formatted_context: string; passages?: unknown[]; records?: unknown[]; fetched?: unknown[] };
   }>;
 };
 
@@ -77,7 +78,7 @@ describe('the request', () => {
 describe('parsing, against the Python corpus', () => {
   it.each(corpus.parse_cases)('$name', (c) => {
     const ctx = applyResponseShape(fixture(c.fixture), c.response_shape);
-    expect({
+    const got: Record<string, unknown> = {
       items: summary(ctx.items),
       fact_ids: ids(ctx.facts),
       preference_ids: ids(ctx.preferences),
@@ -85,7 +86,20 @@ describe('parsing, against the Python corpus', () => {
       emotion_ids: ids(ctx.emotions),
       temporal_event_ids: ids(ctx.temporal_events),
       excerpt_ids: ids(ctx.excerpts),
-    }).toEqual(c.expected);
+    };
+    // Documents, only when present, as Python records them: ranked items that
+    // name their kind (D123), and by-type passages, records, fetched (T2).
+    const kinds = (ctx.items ?? [])
+      .filter((it) => it['kind'] !== undefined && it['kind'] !== null)
+      .map((it) => [it.id, it['kind'], it['citation'] ?? null]);
+    if (kinds.length > 0) got['documents'] = kinds;
+    for (const key of ['passages', 'records', 'fetched']) {
+      const list = (ctx as Record<string, unknown>)[key] as RawContextItem[] | undefined;
+      if (Array.isArray(list) && list.length > 0) {
+        got[key] = list.map((it) => [it.id, it['citation'] ?? null]);
+      }
+    }
+    expect(got).toEqual(c.expected);
   });
 
   it('a by-type response is returned untouched', () => {
@@ -97,14 +111,33 @@ describe('parsing, against the Python corpus', () => {
 describe('the cross-scope merge, against the Python corpus', () => {
   it.each(corpus.merge_cases)('$name', (c) => {
     const merged = mergeScopeResults(
-      c.scopes.map(([scope, key]) => [scope, applyResponseShape(fixture(key), 'ranked')] as const),
+      c.scopes.map(
+        ([scope, key]) =>
+          [scope, applyResponseShape(fixture(key), (c.response_shape ?? 'ranked') as ResponseShape)] as const,
+      ),
     );
     expect(summary(merged.items)).toEqual(c.expected.items);
     expect(merged.scope_map).toEqual(c.expected.scope_map);
     expect(merged.total_items).toBe(c.expected.total_items);
+    // Documents: each list's ids in merge order, and null (never []) when no
+    // scope had any, so a response without documents is what it always was.
+    for (const key of ['passages', 'records', 'fetched'] as const) {
+      const want = c.expected[key];
+      expect(merged[key]?.map((it) => it.id ?? null) ?? undefined).toEqual(want);
+    }
     // Byte for byte: this is the string customers put in a system prompt.
     expect(formatForPrompt(merged, { includeScope: c.include_scope, includeConversationContext: true }))
       .toBe(c.expected.formatted_context);
+  });
+});
+
+describe('documents in the unified response', () => {
+  it('stay null, not empty, when no scope returned any', () => {
+    const merged = mergeScopeResults([['user', fixture('ranked')]]);
+    expect(merged.passages).toBeNull();
+    expect(merged.records).toBeNull();
+    expect(merged.fetched).toBeNull();
+    expect(formatForPrompt(merged)).not.toContain('### Documents');
   });
 });
 

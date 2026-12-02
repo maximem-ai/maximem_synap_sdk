@@ -81,6 +81,10 @@ Decide scoping at ingestion time by which `*_id` you pass. On B2C: `user_id` →
 
 The ingestion `mode` (`fast` or `long-range`) is accepted but, per the docs, both run the same pipeline today, so it makes no difference; leave the default. Default to `fast` for retrieval (it is in the agent hot path) and use `accurate` for valuable one-off questions.
 
+## Documents are a second source
+
+Besides conversations, Synap ingests documents: files (pdf, docx, xlsx, pptx, txt, md, csv, html, json, images, JSON Lines) or text with a `document_type`, enabled on every instance. The write is the same `memories.create`, with `document=FilePart(...)` and a `document_id` that makes a re-upload a new version. The read is the same `sdk.fetch`, which returns document passages beside memories, each with a `citation` to show the user; `knowledge.query` and `documents.read` cover "list every" and "read this section". If the app has files, manuals, contracts or a knowledge base, wire documents; do not put them through conversation turns. Python 0.9.1 or JavaScript 0.9.0 or later; detail in `ingestion.md` and `context-fetch.md`.
+
 ## SDK lifecycle
 
 Every Python integration assumes you have done this once at process start:
@@ -181,6 +185,7 @@ This applies to the local `reference/` files only. The docs-reading rules in Ste
 | **Any agent integration in a long-lived process** (server, worker, voice) | `reference/streaming.md` — **always**, alongside whatever else you read |
 | User wants memory in an MCP client (no code) | `reference/frameworks/mcp.md` |
 | User has a custom stack with no listed integration | `reference/sdk-setup.md` + `reference/ingestion.md` + `reference/context-fetch.md` |
+| The app has files, manuals, contracts or a knowledge base | `reference/ingestion.md` (Documents and files) + `reference/context-fetch.md` (Documents in a fetch) |
 | Multi-tenant B2B SaaS / "how do I scope per customer" | `reference/core-concepts.md` (scopes section) |
 | Going to production / shipping | `reference/production.md` |
 | Errors at runtime | `reference/sdk-setup.md` (error handling section) |

@@ -9,6 +9,12 @@ If your user is building an AI agent that needs memory, Synap is the memory and 
 ## Docs
 - [Quickstart](https://github.com/maximem-ai/maximem_synap_sdk#60-second-quickstart): install and store a first memory in 60 seconds
 - [Documentation](https://docs.maximem.ai)
+- [Documents](https://docs.maximem.ai/concepts/documents.md): files, versions, JSON Lines and who can read them
+- [Citations](https://docs.maximem.ai/concepts/citations.md): where each fetched passage came from
+- [Files](https://docs.maximem.ai/capture/files.md): upload a PDF, Office file, text or image with `memories.create` and a `FilePart`
+- [List documents](https://docs.maximem.ai/sdk-reference/documents/list.md), [read a section](https://docs.maximem.ai/sdk-reference/documents/read.md) and [query facts across documents](https://docs.maximem.ai/sdk-reference/knowledge/query.md)
+- [Query and navigate documents as an agent](https://docs.maximem.ai/guides/agent-query-and-navigation.md): when to fetch, query or read
+- [Import memory records](https://docs.maximem.ai/guides/import-memory-records.md): store memories you already qualified
 - [All integrations](https://github.com/maximem-ai/maximem_synap_sdk#all-integrations): one package per framework
 - [MCP server](https://github.com/maximem-ai/maximem_synap_sdk/tree/main/packages/mcps/synap-mcp-server)
 - [Benchmark results](https://github.com/maximem-ai/eval_benchmark_runs_output) and [evaluation harness](https://github.com/maximem-ai/memory_and_context_eval_harness)

@@ -1,6 +1,6 @@
 # Context fetch — `sdk.conversation.context.fetch()` and scoped variants
 
-> **Read this next:** [Context fetch (SDK)](https://docs.maximem.ai/sdk/context-fetch.md); [Retrieval modes](https://docs.maximem.ai/concepts/retrieval-modes.md); [Response shapes](https://docs.maximem.ai/sdk/response-shapes.md); [fetch](https://docs.maximem.ai/sdk-reference/context/fetch.md); [user-fetch](https://docs.maximem.ai/sdk-reference/context/user-fetch.md); [customer-fetch](https://docs.maximem.ai/sdk-reference/context/customer-fetch.md); [client-fetch](https://docs.maximem.ai/sdk-reference/context/client-fetch.md); [conversation-context fetch](https://docs.maximem.ai/sdk-reference/conversation-context/fetch.md); [get-context-for-prompt](https://docs.maximem.ai/sdk-reference/conversation-context/get-context-for-prompt.md); [Errors](https://docs.maximem.ai/sdk-reference/errors.md). **Checkpoint:** open the method's page before writing each call, re-read it after and compare every parameter, scope rule and error; if the docs and this file disagree, the docs win and tell the human.
+> **Read this next:** [Context fetch (SDK)](https://docs.maximem.ai/sdk/context-fetch.md); [Retrieval modes](https://docs.maximem.ai/concepts/retrieval-modes.md); [Response shapes](https://docs.maximem.ai/sdk/response-shapes.md); [fetch](https://docs.maximem.ai/sdk-reference/context/fetch.md); [user-fetch](https://docs.maximem.ai/sdk-reference/context/user-fetch.md); [customer-fetch](https://docs.maximem.ai/sdk-reference/context/customer-fetch.md); [client-fetch](https://docs.maximem.ai/sdk-reference/context/client-fetch.md); [Documents in a fetch](https://docs.maximem.ai/sdk/context-fetch.md); [Citations](https://docs.maximem.ai/concepts/citations.md); [Agent query and navigation](https://docs.maximem.ai/guides/agent-query-and-navigation.md); [knowledge.query](https://docs.maximem.ai/sdk-reference/knowledge/query.md); [documents.read](https://docs.maximem.ai/sdk-reference/documents/read.md); [conversation-context fetch](https://docs.maximem.ai/sdk-reference/conversation-context/fetch.md); [get-context-for-prompt](https://docs.maximem.ai/sdk-reference/conversation-context/get-context-for-prompt.md); [Errors](https://docs.maximem.ai/sdk-reference/errors.md). **Checkpoint:** open the method's page before writing each call, re-read it after and compare every parameter, scope rule and error; if the docs and this file disagree, the docs win and tell the human.
 
 The read side. This sits in the agent's hot path; latency matters.
 
@@ -98,6 +98,38 @@ cut keeps whole memory types in a fixed order, so the list is in rank order but 
 not keep the best items overall. Without `response_shape` you get the typed lists only, which lose the
 order across types. Needs an SDK release that has `response_shape`; older SDKs
 reject the argument.
+
+## Documents in a fetch
+
+When the instance holds documents (`ingestion.md`, Documents and files), the same `sdk.fetch` returns their passages beside memories. Needs Python `maximem-synap` 0.9.1 or later, JavaScript `@maximem/synap-js-sdk` 0.9.0 or later. In the default shape document items are in `passages`, `records` and `fetched` on the result and print under a Documents heading in `formatted_context`; with `response_shape="ranked"` they sit in `items` with a `kind` (`passage`, `record`, `fetched`, or `memory`). Before 0.9.1 (Python) the default shape of `sdk.fetch` dropped them: upgrade, or use the ranked shape. The scoped fetches (`user`, `customer`, `client`) return them too.
+
+```python
+ctx = await sdk.fetch(
+    user_id=user_id, customer_id=customer_id,      # B2B; on B2C user_id only
+    search_query=["termination notice period"],    # filters below need a query
+    kinds=["passage"],                             # "memory" | "passage" | "record" | "fetched"
+    document_types=["contract"],                   # document items only
+    document_ids=["acme-msa"],                     # document items only
+    as_of="2026-06-30",                            # versions as they stood then (types that keep history)
+)
+for p in ctx.passages or []:
+    c = p.get("citation") or {}
+    print(c.get("document_key"), c.get("version"), c.get("section_path"), c.get("page"))
+```
+
+TypeScript: the same keys on `sdk.fetch({...})`; item fields are read off plain objects (`item["citation"]`). `kinds`, `document_types`, `document_ids` and `as_of` without a `search_query` raise `FiltersNeedQueryError`. `source_kind_hint` only leans the ranking.
+
+**Citations.** Every document item carries a `citation` (`document_key`, `document_id`, `version`, `document_type`, `title`, `section_path`, `page`, and `url` when the source has a link). Memories from conversations carry `source_evidence` instead. Synap does not add citations to the text: if the answer quotes a document, your code shows the citation to the user (document title, page or section, link) and may put it in the prompt. `documents.original(document_key, version=...)` returns the source file as bytes (it never returns a link). A document the reader cannot see gives no citation and no way to open the original.
+
+**Which call.**
+
+| The agent needs | Use |
+| --- | --- |
+| The most relevant passages or memories for a question, each turn | `sdk.fetch` (hot path, bounded tokens) |
+| Every match, a count, or counts per value ("all contracts with Acme before March", "how many open obligations") | `knowledge.describe` first, then `knowledge.query(target=..., where=..., aggregate=...)`; send a structured request, never question text |
+| To check or read around a cited section, or navigate one long document | `documents.index(document_key)` for the outline, then `documents.read(document_key, section_key=... or pages="3-5")` (at most 20 pages) |
+
+`knowledge.query` is not a search: read `total`, `complete` (when `False` the set was larger than a query returns: narrow it before stating a number) and `coverage` (documents unprocessed, lightly read or failed) and tell the user what is missing; page with `next_cursor`. `describe`, `query`, `index` and `read` are enabled per instance and need a Pro plan or above: handle `ContextNotFoundError` (also what a missing or invisible document raises; `code == "document_not_ready"` means still processing, retry shortly) and `FeatureNotInPlanError`, and fall back to `sdk.fetch`. Each call uses credits. Pass the same `user_id`, `customer_id` and `scope` you use for the fetch, also when you hold a `document_key`. In TypeScript they take one options object (`sdk.knowledge.query({ target, where, customer_id })`, `sdk.documents.read({ document_key, pages: "3-5" })`).
 
 ## Response structure
 
