@@ -26,6 +26,7 @@ import pytest
 
 from synap_openai_agents.tools import create_search_tool, create_store_tool
 from synap_integrations_common import SynapIntegrationError
+from synap_integrations_common import coerce_conversation_id  # REST calls get the derived UUID
 
 
 # ---------------------------------------------------------------------------
@@ -141,7 +142,7 @@ class TestSearchToolHappyPath:
         sdk = _sdk()
         search = create_search_tool(sdk, user_id="u1", conversation_id="conv-99")
         await search(query="q")
-        assert sdk.fetch.call_args.kwargs["conversation_id"] == "conv-99"
+        assert sdk.fetch.call_args.kwargs["conversation_id"] == coerce_conversation_id("conv-99")
 
     @pytest.mark.asyncio
     async def test_conversation_id_none_when_not_provided(self):

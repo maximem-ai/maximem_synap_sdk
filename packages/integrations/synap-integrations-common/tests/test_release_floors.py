@@ -294,7 +294,11 @@ class TestPypiSummaryEndpointLag:
             ["synap-agno"],
             "patch",
             lookup=self._stale_summary,
-            exists=lambda name, version: (name, version) == ("maximem-synap", _highest_floor("maximem-synap")),
+            # Every floor up to the highest one in the tree is "published": the
+            # package under test (synap-agno) declares a lower floor than the
+            # newest consumer, so matching only the highest would refuse it.
+            exists=lambda name, version: name == "maximem-synap"
+            and guard.parse_version(version) <= guard.parse_version(_highest_floor("maximem-synap")),
         )
         assert problems == [], (
             f"the floor IS met, PyPI's summary is just behind; got {problems}"
