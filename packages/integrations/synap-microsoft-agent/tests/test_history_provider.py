@@ -292,7 +292,7 @@ class TestSaveMessagesHappyPath:
         await provider.save_messages("sess-arg", msgs)
 
         kw = sdk.conversation.record_message.call_args.kwargs
-        assert kw["conversation_id"] == "conv-1"
+        assert kw["conversation_id"] == coerce_conversation_id("conv-1")
         assert kw["user_id"] == "alice"
         assert kw["customer_id"] == "acme"
         assert kw["role"] == "user"
@@ -307,7 +307,7 @@ class TestSaveMessagesHappyPath:
         await provider.save_messages("sess-from-arg", msgs)
 
         kw = sdk.conversation.record_message.call_args.kwargs
-        assert kw["conversation_id"] == "sess-from-arg"
+        assert kw["conversation_id"] == coerce_conversation_id("sess-from-arg")
 
     @pytest.mark.asyncio
     async def test_empty_messages_sequence_is_noop(self):

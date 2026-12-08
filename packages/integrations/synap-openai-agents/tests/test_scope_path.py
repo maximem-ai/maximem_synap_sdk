@@ -14,6 +14,7 @@ from agents.tool_context import ToolContext
 
 from synap_integrations_common import SynapIntegrationError
 from synap_integrations_common.testing import RecordingSDK, recording_sdk  # noqa: F401
+from synap_integrations_common import coerce_conversation_id  # REST calls get the derived UUID
 from synap_openai_agents import (
     SynapRunHooks,
     create_search_tool,
@@ -33,7 +34,7 @@ async def test_search_default_fetch_kwargs_unchanged(recording_sdk):
                             conversation_id="c1")
     await fn("coffee")
     assert recording_sdk.last_kwargs("fetch") == {
-        "conversation_id": "c1", "user_id": "dana", "customer_id": "acme",
+        "conversation_id": coerce_conversation_id("c1"), "user_id": "dana", "customer_id": "acme",
         "search_query": ["coffee"], "mode": "accurate",
         "include_conversation_context": False,
     }

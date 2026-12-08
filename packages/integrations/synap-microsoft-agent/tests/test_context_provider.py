@@ -18,6 +18,7 @@ import pytest
 from agent_framework import Message, SessionContext
 from synap_microsoft_agent.context_provider import SynapContextProvider
 from synap_integrations_common import SynapIntegrationError
+from synap_integrations_common import coerce_conversation_id  # REST calls get the derived UUID
 
 
 # ---------------------------------------------------------------------------
@@ -173,7 +174,7 @@ class TestBeforeRunHappyPath:
         await provider.before_run(agent=None, session=None, context=ctx, state={})
 
         sdk.fetch.assert_awaited_once_with(
-            conversation_id="conv-explicit",
+            conversation_id=coerce_conversation_id("conv-explicit"),
             user_id="alice",
             customer_id="acme",
             search_query=["Hello"],
@@ -192,7 +193,7 @@ class TestBeforeRunHappyPath:
         await provider.before_run(agent=None, session=None, context=ctx, state={})
 
         call_kwargs = sdk.fetch.call_args.kwargs
-        assert call_kwargs["conversation_id"] == "sess-from-ctx"
+        assert call_kwargs["conversation_id"] == coerce_conversation_id("sess-from-ctx")
 
     @pytest.mark.asyncio
     async def test_empty_customer_id_passed_as_none_to_sdk(self):
@@ -333,7 +334,7 @@ class TestAfterRunHappyPath:
         await provider.after_run(agent=None, session=None, context=ctx, state={})
 
         sdk.conversation.record_message.assert_awaited_once_with(
-            conversation_id="conv-1",
+            conversation_id=coerce_conversation_id("conv-1"),
             role="user",
             content="How can I upgrade?",
             user_id="alice",
@@ -352,7 +353,7 @@ class TestAfterRunHappyPath:
         await provider.after_run(agent=None, session=None, context=ctx, state={})
 
         sdk.conversation.record_message.assert_awaited_once_with(
-            conversation_id="conv-1",
+            conversation_id=coerce_conversation_id("conv-1"),
             role="assistant",
             content="Here is how to upgrade.",
             user_id="alice",
@@ -394,7 +395,7 @@ class TestAfterRunHappyPath:
         await provider.after_run(agent=None, session=None, context=ctx, state={})
 
         call_kwargs = sdk.conversation.record_message.call_args.kwargs
-        assert call_kwargs["conversation_id"] == "sess-fallback"
+        assert call_kwargs["conversation_id"] == coerce_conversation_id("sess-fallback")
 
     @pytest.mark.asyncio
     async def test_no_record_when_no_conversation_id_available(self):
