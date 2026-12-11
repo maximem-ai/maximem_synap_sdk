@@ -1,5 +1,7 @@
 FROM python:3.11-slim
 
+LABEL io.modelcontextprotocol.server.name="ai.maximem/synap"
+
 WORKDIR /app
 
 # Dependencies only (no torch / no heavy ML deps — this is a thin adapter).

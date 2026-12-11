@@ -14,6 +14,7 @@ import pytest
 from agent_framework import AgentResponse, Message, SessionContext
 
 from synap_integrations_common.testing import RecordingSDK, recording_sdk  # noqa: F401
+from synap_integrations_common import coerce_conversation_id  # REST calls get the derived UUID
 from synap_microsoft_agent import (
     SynapAgentFileStore,
     SynapContextProvider,
@@ -66,7 +67,7 @@ async def test_context_provider_default_calls_unchanged(recording_sdk):
     ctx = _ctx()
     await p.before_run(agent=None, session=None, context=ctx, state={})
     assert recording_sdk.last_kwargs("fetch") == {
-        "conversation_id": "conv-1", "user_id": "alice", "customer_id": "acme",
+        "conversation_id": coerce_conversation_id("conv-1"), "user_id": "alice", "customer_id": "acme",
         "search_query": ["Hello"], "max_results": 20, "mode": "accurate",
         "include_conversation_context": False, "include_scope_labels": False}
     assert "scope_path" not in recording_sdk.last_kwargs("instance.send_message")
