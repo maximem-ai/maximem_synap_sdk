@@ -104,6 +104,12 @@ Paste this into Claude Code, Codex or Cursor:
 
 > Add Synap memory to this project. Run `pip install maximem-synap` (or `npm i @maximem/synap-js-sdk`), then install the Synap skill (`npx skills add maximem-ai/maximem_synap_sdk --skill synap -y`, or https://github.com/maximem-ai/maximem_synap_sdk/tree/main/skills/synap) and follow it to wire memory into the agent framework this repo uses. If I have a one-time code, use it. If I already have an instance and a key in `.env`, use those. Never ask me to paste a key into the chat.
 
+[![skills.sh](https://skills.sh/b/maximem-ai/maximem_synap_sdk)](https://skills.sh/maximem-ai/maximem_synap_sdk)
+
+```bash
+npx skills add maximem-ai/maximem_synap_sdk --skill synap -y
+```
+
 <details>
 <summary><strong>Claude Code</strong></summary>
 
@@ -124,6 +130,10 @@ git clone --depth 1 https://github.com/maximem-ai/maximem_synap_sdk /tmp/synap &
 <summary><strong>Cursor / any MCP client</strong></summary>
 
 Add the Synap MCP server URL and your API key from the [dashboard](https://synap.maximem.ai). See [`packages/mcps/synap-mcp-server/`](packages/mcps/synap-mcp-server/).
+
+[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](cursor://anysphere.cursor-deeplink/mcp/install?name=synap&config=eyJ1cmwiOiJodHRwczovL3N5bmFwLW1jcC5tYXhpbWVtLmFpL21jcCIsImhlYWRlcnMiOnsiQXV0aG9yaXphdGlvbiI6IkJlYXJlciBZT1VSX1NZTkFQX0FQSV9LRVkifX0%3D)
+
+The button adds the hosted server (`https://synap-mcp.maximem.ai/mcp`) to Cursor with a placeholder key. Replace `YOUR_SYNAP_API_KEY` in Cursor's MCP settings with your own key.
 </details>
 
 ---

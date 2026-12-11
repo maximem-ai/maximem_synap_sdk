@@ -14,6 +14,7 @@ from llama_index.core.schema import QueryBundle, TextNode, NodeWithScore
 
 from synap_llamaindex.retriever import SynapRetriever
 from synap_integrations_common import SynapIntegrationError
+from synap_integrations_common import coerce_conversation_id  # REST calls get the derived UUID
 
 
 # ---------------------------------------------------------------------------
@@ -280,7 +281,7 @@ async def test_aretrieve_passes_custom_params():
     await r._aretrieve(QueryBundle(query_str="q"))
 
     sdk.fetch.assert_awaited_once_with(
-        conversation_id="conv-xyz",
+        conversation_id=coerce_conversation_id("conv-xyz"),
         user_id="u",
         customer_id="c",
         search_query=["q"],
