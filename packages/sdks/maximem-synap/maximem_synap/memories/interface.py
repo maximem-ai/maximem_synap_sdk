@@ -3,6 +3,7 @@
 import asyncio
 import json as _json
 import os
+import random
 import time
 import warnings
 from datetime import datetime
@@ -563,10 +564,14 @@ class MemoriesInterface:
         """
         Wait for an ingestion job to complete.
 
+        The wait between checks starts at ``poll_interval_seconds`` and grows by
+        about 1.5x, with jitter, up to 10 seconds. It is never shorter than
+        ``poll_interval_seconds`` and never runs past the timeout.
+
         Args:
             ingestion_id: The ingestion job ID
             timeout_seconds: Maximum time to wait
-            poll_interval_seconds: How often to poll
+            poll_interval_seconds: Wait before the second check
 
         Returns:
             Final MemoryStatusResponse
@@ -574,15 +579,22 @@ class MemoriesInterface:
         Raises:
             TimeoutError: If job doesn't complete in time
         """
-        start = time.time()
+        deadline = time.monotonic() + timeout_seconds
+        longest = max(10.0, poll_interval_seconds)
+        nominal = wait = poll_interval_seconds
 
-        while time.time() - start < timeout_seconds:
+        while True:
             status = await self.status(ingestion_id)
 
             if status.status in [IngestStatus.COMPLETED, IngestStatus.FAILED, IngestStatus.PARTIAL_SUCCESS]:
                 return status
 
-            await asyncio.sleep(poll_interval_seconds)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            await asyncio.sleep(min(wait, remaining))
+            nominal = min(nominal * 1.5, longest)
+            wait = min(longest, max(poll_interval_seconds, nominal * random.uniform(0.8, 1.2)))
 
         raise TimeoutError(f"Ingestion {ingestion_id} did not complete within {timeout_seconds}s")
 
