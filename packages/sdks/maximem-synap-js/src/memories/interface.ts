@@ -1000,18 +1000,24 @@ export function createMemoriesInterface(
       const pollMs =
         (options.poll_interval_seconds ?? options.pollIntervalSeconds ?? 2) * 1000;
 
+      // Back off: the caller's interval first, then about 1.5x with jitter, up
+      // to 10s. Never shorter than the caller's interval, never past the deadline.
       const deadline = Date.now() + timeoutMs;
+      const longestMs = Math.max(10_000, pollMs);
+      let nominalMs = pollMs;
+      let waitMs = pollMs;
       let last: Json = {};
       for (;;) {
         last = await this.status(ingestionId);
         const status = String(last['status'] ?? '').toLowerCase();
         if (TERMINAL_STATUSES.has(status)) return last;
         if (Date.now() >= deadline) {
-          // Python returns the last status rather than raising, so a caller
-          // that only checks `.status` behaves identically in both SDKs.
+          // Returns the last status here; Python raises TimeoutError instead.
           return last;
         }
-        await sleep(Math.min(pollMs, Math.max(0, deadline - Date.now())), options.signal);
+        await sleep(Math.min(waitMs, Math.max(0, deadline - Date.now())), options.signal);
+        nominalMs = Math.min(nominalMs * 1.5, longestMs);
+        waitMs = Math.min(longestMs, Math.max(pollMs, nominalMs * (0.8 + Math.random() * 0.4)));
       }
     },
   };
@@ -1020,6 +1026,11 @@ export function createMemoriesInterface(
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   if (ms <= 0) return Promise.resolve();
   return new Promise((resolve, reject) => {
+    // An abort that landed during the request fires no event any more.
+    if (signal?.aborted) {
+      reject(signal.reason ?? new Error('Aborted'));
+      return;
+    }
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);
       resolve();

@@ -10,6 +10,9 @@ export {
 } from './client.js';
 export { SDK_VERSION } from './version.js';
 export { ScopeLadder, ScopeAddress, type ScopeLevel } from './scope-ladder.js';
+export {
+  verifyWebhookSignature, type VerifyWebhookSignatureOptions, type WebhookHeaders,
+} from './webhooks.js';
 
 export * from './errors.js';
 
