@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock
 import pytest
 from deepagents import create_deep_agent
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.tools import StructuredTool
 
@@ -185,7 +185,9 @@ async def test_the_model_sees_the_messages_as_they_are_until_synap_has_compacted
     model, agent = agent_with([SynapStreamMiddleware(sdk=sdk, conversation_id="c1", user_id="u1")],
                               [AIMessage("fine")])
     await agent.ainvoke({"messages": [*OLD_TURNS, HumanMessage("what now?", id="now")]})
-    assert [m.content for m in model.seen[0][1:]] == [
+    # Not [1:]: current deepagents passes its system prompt apart from the messages, so a slice
+    # that assumed a leading system message cut the first real turn instead.
+    assert [m.content for m in model.seen[0] if not isinstance(m, SystemMessage)] == [
         "old question one", "old answer one", "old question two", "old answer two", "what now?"]
 
 
