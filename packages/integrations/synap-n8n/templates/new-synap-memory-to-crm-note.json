@@ -1,0 +1,126 @@
+{
+  "name": "New Synap memory to HubSpot contact note",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## New Synap memory → HubSpot note\n\nEach time Maximem Synap learns something new about a contact, this workflow adds it to that contact in HubSpot as a note. Sales and support see what your AI agent learned without leaving the CRM.\n\n### How it works\n1. **New Synap memory** (Maximem Synap Trigger) polls Synap every minute and emits only memories it hasn't seen. The first run just records where it is, so old memories aren't replayed. Polling does not use Synap credits.\n2. **Add note to HubSpot contact** creates a note with the memory's text and associates it with the contact whose id is the memory's `user_id`.\n\n### Setup\n1. Install the **Maximem Synap** community node (`@maximem/n8n-nodes-synap`).\n2. Open **New Synap memory**, create a **Maximem Synap API** credential and paste your Synap API key.\n3. Open **Add note to HubSpot contact**, create a **HubSpot App Token** credential (a private app with the `crm.objects.contacts.write` scope).\n4. Activate the workflow.\n\n### Customization\n- Use **Filters** on the trigger to follow one user, one company or one memory type (for example `preference`).",
+        "height": 640,
+        "width": 460
+      },
+      "id": "2c7e2d4f-0000-4000-8000-000000000001",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### This template assumes user_id = HubSpot contact id\nYour agent must save memories with the HubSpot **contact id** as `user_id`. If you use emails instead, add a HubSpot **Contact → Search** step that finds the contact by email and map its id into the note step.\n\nMemories without a `user_id` (company-wide ones) fail the note step; turn on **Continue on fail** or add a Filter before it.",
+        "height": 260,
+        "width": 420,
+        "color": 5
+      },
+      "id": "2c7e2d4f-0000-4000-8000-000000000002",
+      "name": "Contact id",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Why an HTTP step\nn8n's built-in HubSpot node creates calls, emails, meetings and tasks, but not notes. This step calls HubSpot's notes API (`POST /crm/v3/objects/notes`) with your HubSpot credential. Association type **202** is HubSpot's note-to-contact link.",
+        "height": 260,
+        "width": 380,
+        "color": 7
+      },
+      "id": "2c7e2d4f-0000-4000-8000-000000000003",
+      "name": "HTTP step",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        260,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "event": "newMemory",
+        "filters": {}
+      },
+      "id": "2c7e2d4f-0000-4000-8000-000000000010",
+      "name": "New Synap memory",
+      "type": "@maximem/n8n-nodes-synap.synapTrigger",
+      "typeVersion": 1,
+      "position": [
+        -120,
+        140
+      ],
+      "credentials": {
+        "synapApi": {
+          "id": "",
+          "name": "Maximem Synap account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/notes",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"properties\": {\n    \"hs_timestamp\": \"{{ $json.created_at }}\",\n    \"hs_note_body\": {{ JSON.stringify(\"Synap memory (\" + ($json.memory_type || \"memory\") + \"): \" + $json.content) }}\n  },\n  \"associations\": [\n    {\n      \"to\": { \"id\": \"{{ $json.user_id }}\" },\n      \"types\": [ { \"associationCategory\": \"HUBSPOT_DEFINED\", \"associationTypeId\": 202 } ]\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "2c7e2d4f-0000-4000-8000-000000000011",
+      "name": "Add note to HubSpot contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        160,
+        140
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "",
+          "name": "HubSpot app token"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "New Synap memory": {
+      "main": [
+        [
+          {
+            "node": "Add note to HubSpot contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

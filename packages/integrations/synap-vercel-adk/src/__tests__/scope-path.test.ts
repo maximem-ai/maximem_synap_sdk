@@ -17,6 +17,7 @@ import { recordTurn } from '../memory/turns.js';
 import type { CachedBundle, Credentials, SynapModelOptions } from '../types.js';
 import { rungKey, rungServes, scopeField } from '../util/scope.js';
 import { startGrpcServer, type TestServer } from './helpers/grpc-server.js';
+import { genResult } from './helpers/v4.js';
 
 const PATH = { customer: 'acme', team: 'eng', user: 'u1' };
 const creds: Credentials = { api_key: 'sk', client_id: 'cli', instance_id: 'inst' };
@@ -162,9 +163,7 @@ describe('through the middleware', () => {
       userId: 'u1', conversationId: 'c1', injectContext: false, scopePath: PATH,
     });
     await mw.wrapGenerate!({
-      doGenerate: async () => ({
-        text: 'reply', toolCalls: [{ toolName: 't', toolCallId: 'k', args: {} }],
-      }),
+      doGenerate: async () => genResult('reply', [{ type: 'tool-call', toolName: 't', toolCallId: 'k', input: '{}' }]),
       params: { prompt: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }] },
     } as never);
     await new Promise((r) => setTimeout(r, 20));
@@ -212,8 +211,8 @@ describe('through the middleware', () => {
       userId: 'u1', conversationId: 'c1',
     });
     const params = { prompt: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }] };
-    await mw.transformParams!({ params, type: 'generate' } as never);
-    await mw.wrapGenerate!({ doGenerate: async () => ({ text: 'reply' }), params } as never);
+    const tp = await mw.transformParams!({ params, type: 'generate' } as never);
+    await mw.wrapGenerate!({ doGenerate: async () => genResult('reply'), params: tp } as never);
     await new Promise((r) => setTimeout(r, 20));
     expect(sent.length).toBeGreaterThan(0);
     for (const e of sent) expect(hasKey(e, 'scope')).toBe(false);

@@ -1,0 +1,18 @@
+{
+	"node": "@maximem/n8n-nodes-synap.synapTrigger",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Data & Storage", "Development"],
+	"resources": {
+		"credentialDocumentation": [
+			{
+				"url": "https://docs.maximem.ai/integrations/nocode/n8n#connect-your-account"
+			}
+		],
+		"primaryDocumentation": [
+			{
+				"url": "https://docs.maximem.ai/integrations/nocode/n8n"
+			}
+		]
+	}
+}

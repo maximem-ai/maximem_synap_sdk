@@ -1,0 +1,100 @@
+{
+    "_doc": "Index of the Make app's components. push.sh reads it to create, bind and upload each component; the component sections live in the folders next to it. Module keys map to integrations/nocode/modules.json.",
+    "label": "Maximem Synap",
+    "description": "Synap is a memory layer for AI agents. It extracts facts and preferences from conversations and documents, and returns the relevant ones for each user when your agent needs them.",
+    "theme": "#111827",
+    "language": "en",
+    "connection": {
+        "type": "apikey",
+        "label": "Maximem Synap API key",
+        "dir": "connection"
+    },
+    "functions": [
+        "sha256Hex",
+        "idempotencyKey",
+        "contextText",
+        "errorMessage",
+        "errorType",
+        "logMessageHeaders"
+    ],
+    "rpcs": [
+        {
+            "name": "customerIdField",
+            "label": "Customer ID field"
+        }
+    ],
+    "modules": [
+        {
+            "name": "watchNewMemories",
+            "catalogKey": "new_memory",
+            "typeId": 1,
+            "label": "Watch new memories",
+            "description": "Triggers when Synap extracts a new memory. Doesn't use credits.",
+            "credits": false
+        },
+        {
+            "name": "addMemory",
+            "catalogKey": "add_memory",
+            "typeId": 4,
+            "label": "Add a memory",
+            "description": "Sends text to Synap to learn from. Memories appear in Watch new memories and Search memories within minutes, not instantly. Uses credits.",
+            "credits": true
+        },
+        {
+            "name": "logMessage",
+            "catalogKey": "log_message",
+            "typeId": 4,
+            "label": "Log a conversation message",
+            "description": "Records one message of a conversation so Synap can learn from it. Map the message time so a retry never logs it twice. Memories appear within minutes, not instantly. Uses credits.",
+            "credits": true
+        },
+        {
+            "name": "uploadDocument",
+            "catalogKey": "upload_document",
+            "typeId": 4,
+            "label": "Upload a document",
+            "description": "Uploads a file for Synap to read and learn from. Memories appear in Watch new memories and Search memories within minutes, not instantly. Uses credits.",
+            "credits": true
+        },
+        {
+            "name": "searchMemories",
+            "catalogKey": "search_memory",
+            "typeId": 4,
+            "label": "Search memories",
+            "description": "Returns the memories most relevant to a query, ranked, plus a text block ready to paste into an AI prompt. Uses credits.",
+            "credits": true
+        },
+        {
+            "name": "getMemory",
+            "catalogKey": "get_memory",
+            "typeId": 4,
+            "label": "Get a memory",
+            "description": "Returns information about a specific memory by its ID. Doesn't use credits.",
+            "credits": false
+        },
+        {
+            "name": "deleteMemory",
+            "catalogKey": "delete_memory",
+            "typeId": 4,
+            "label": "Delete a memory",
+            "description": "Deletes a memory. It can be restored until its purge date. Doesn't use credits.",
+            "credits": false
+        },
+        {
+            "name": "deleteUserData",
+            "catalogKey": "delete_user_data",
+            "typeId": 4,
+            "label": "Delete a user's data",
+            "description": "Deletes all memories and data of one end user. It can be restored until its purge date. Needs an API key with delete access: runtime keys have it, read-only keys don't. Doesn't use credits.",
+            "credits": false
+        },
+        {
+            "name": "makeApiCall",
+            "catalogKey": "api_request",
+            "typeId": 12,
+            "label": "Make an API call",
+            "description": "Sends a custom API call to Maximem Synap. You can use this to call endpoints that aren't covered by existing modules. Credit use depends on the endpoint.",
+            "credits": null
+        }
+    ]
+}

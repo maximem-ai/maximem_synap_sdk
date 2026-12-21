@@ -1,0 +1,19 @@
+{
+    "url": "/v1/conversations/messages",
+    "method": "POST",
+    "headers": {
+        "{{...}}": "{{logMessageHeaders('make', parameters.user_id, parameters.customer_id, parameters.conversation_id, parameters.role, parameters.timestamp, parameters.content)}}"
+    },
+    "body": {
+        "conversation_id": "{{parameters.conversation_id}}",
+        "role": "{{parameters.role}}",
+        "content": "{{parameters.content}}",
+        "user_id": "{{parameters.user_id}}",
+        "customer_id": "{{parameters.customer_id}}",
+        "session_id": "{{parameters.session_id}}",
+        "timestamp": "{{parameters.timestamp}}"
+    },
+    "response": {
+        "output": "{{body}}"
+    }
+}

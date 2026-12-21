@@ -1,0 +1,7 @@
+{
+  "client_id": "cli_0011223344556677",
+  "instance_id": "inst_00112233445566aa",
+  "credential_id": "cred_b2c",
+  "user_context_isolation": "equals_customer",
+  "scope_ladder": null
+}

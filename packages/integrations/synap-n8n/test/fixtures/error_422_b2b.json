@@ -1,0 +1,4 @@
+{
+  "error": "validation_error",
+  "message": "customer_id is required on a B2B instance. On a B2C instance send user_id only."
+}

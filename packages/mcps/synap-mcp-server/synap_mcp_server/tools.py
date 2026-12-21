@@ -29,6 +29,7 @@ import json as _json
 import re
 from typing import Annotated, Any, Optional
 
+from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from .client import (
@@ -43,10 +44,19 @@ from .client import (
     get_ingestion_status,
     knowledge_describe,
     knowledge_query,
+    list_memories,
     scope_for,
 )
 from .config import settings
-from .context import MissingTokenError
+import functools
+
+from .context import (
+    CUSTOMER_ID_HEADER,
+    USER_ID_HEADER,
+    MissingTokenError,
+    UnfilledIdentityHeaderError,
+    get_pinned_identity,
+)
 from .stream import report_exchange
 
 # Ingestion is async (long-range extraction). Terminal states reported by /status.
@@ -101,8 +111,12 @@ RECALL_DESC = (
     + SCOPE_CONTRACT
 )
 LIST_DESC = (
-    "List recent things remembered about this user. Useful for debugging or to confirm "
-    "that memory is working. Pass user_id to scope to one person. "
+    "List the memories Synap has most recently extracted, newest first. This is not a "
+    "search: to find something specific, use recall_context. Each line shows the "
+    "memory's type, its content, whose it is and when it was learned. Useful to see "
+    "what Synap learned lately, for debugging, or to confirm that memory is working. "
+    "Pass user_id to list one person's memories, and memory_type (for example fact or "
+    "preference) to list one kind. Only current memories are listed. "
     + SCOPE_CONTRACT
 )
 
@@ -258,6 +272,23 @@ def _format_context(data: dict) -> str:
     return "\n".join(lines)
 
 
+def _format_memory_list(data: dict) -> str:
+    """One line per memory from GET /api/v1/memories, newest first."""
+    lines: list[str] = []
+    for item in (data or {}).get("items", []) or []:
+        if not isinstance(item, dict) or not item.get("content"):
+            continue
+        whose = [f"{k}: {item[k]}" for k in ("user_id", "customer_id") if item.get(k)]
+        if not whose and item.get("scope"):
+            whose = [f"scope: {item['scope']}"]
+        meta = ", ".join(whose + ([item["created_at"]] if item.get("created_at") else []))
+        kind = item.get("memory_type") or "memory"
+        lines.append(f"- ({kind}) {item['content']}" + (f" [{meta}]" if meta else ""))
+    if lines and (data or {}).get("has_more"):
+        lines.append("(more memories exist; raise max_results to see more)")
+    return "\n".join(lines)
+
+
 def _format_citation(citation) -> str:
     if not isinstance(citation, dict):
         return ""
@@ -273,6 +304,78 @@ def _format_citation(citation) -> str:
     return f" [{'; '.join(parts)}]" if parts else ""
 
 
+# Tool hints for clients (shown in Claude's and ChatGPT's approval UI, and read by
+# directory reviewers). Every tool sets every hint explicitly rather than relying on
+# the spec's defaults, which assume a destructive, open-world tool. Only
+# log_exchange writes, it adds and never overwrites or deletes, and no tool reaches
+# outside the caller's own Synap memory, so openWorldHint is False throughout.
+_READ = ToolAnnotations(
+    readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
+)
+_WRITE = ToolAnnotations(
+    readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False
+)
+
+
+def _pinned_value(header: str, value: Optional[str]) -> Optional[str]:
+    if value is not None and not value.strip():
+        raise UnfilledIdentityHeaderError(
+            f"The {header} header arrived empty: the platform had no value for that "
+            "variable on this call. Fix the variable in the MCP tool's headers; no "
+            "memory was read or written."
+        )
+    if value and "{{" in value:
+        raise UnfilledIdentityHeaderError(
+            f"The {header} header arrived unfilled ({value!r}): the platform had no "
+            "value for that variable on this call. Fix the variable in the MCP tool's "
+            "headers; no memory was read or written."
+        )
+    return value
+
+
+def _pin_scope(scope: Optional[dict], user: Optional[str], customer: Optional[str]):
+    """A model-supplied scope path must not name another user or customer than a header.
+
+    The server reads scope["user"] and scope["customer"] over the flat ids, so those
+    keys are forced to the pinned values. A client names its own ladder levels, and
+    the server binds identity by role rather than by key name, so any other key could
+    be a renamed user or customer level: while an identity is pinned, other keys are
+    dropped rather than forwarded.
+    """
+    if not scope:
+        return scope
+    pinned = {"user": user, "customer": customer}
+    kept = {k: pinned[k] or v for k, v in scope.items() if k in pinned}
+    return kept or None
+
+
+def pin_identity(fn):
+    """Let X-Synap-User-Id / X-Synap-Customer-Id override the model's arguments.
+
+    A header the platform set wins over the argument, including inside a `scope`
+    path; an absent header leaves the argument as the model sent it (today's
+    behaviour).
+    """
+
+    @functools.wraps(fn)
+    async def wrapper(*args, **kwargs):
+        pinned_user, pinned_customer = get_pinned_identity()
+        try:
+            pinned_user = _pinned_value(USER_ID_HEADER, pinned_user)
+            pinned_customer = _pinned_value(CUSTOMER_ID_HEADER, pinned_customer)
+        except UnfilledIdentityHeaderError as exc:
+            return f"ERROR: {exc}"
+        if pinned_user:
+            kwargs["user_id"] = pinned_user
+        if pinned_customer:
+            kwargs["customer_id"] = pinned_customer
+        if (pinned_user or pinned_customer) and kwargs.get("scope"):
+            kwargs["scope"] = _pin_scope(kwargs["scope"], pinned_user, pinned_customer)
+        return await fn(*args, **kwargs)
+
+    return wrapper
+
+
 # Annotated aliases, so all four tools describe the same field the same way.
 UserIdArg = Annotated[Optional[str], Field(description=USER_ID_HELP)]
 CustomerIdArg = Annotated[Optional[str], Field(description=CUSTOMER_ID_HELP)]
@@ -281,7 +384,8 @@ CustomerIdArg = Annotated[Optional[str], Field(description=CUSTOMER_ID_HELP)]
 def register(mcp) -> None:
     """Attach the tools to a FastMCP instance."""
 
-    @mcp.tool(description=LOG_DESC)
+    @mcp.tool(title="Save an exchange to memory", description=LOG_DESC, annotations=_WRITE)
+    @pin_identity
     async def log_exchange(
         user_message: str,
         assistant_message: str = "",
@@ -344,7 +448,7 @@ def register(mcp) -> None:
                 )
         return f"Logged to memory (ingestion_id={ingestion_id}, {scope_note})."
 
-    @mcp.tool(description=STATUS_DESC)
+    @mcp.tool(title="Check memory processing status", description=STATUS_DESC, annotations=_READ)
     async def check_memory_status(ingestion_id: str) -> str:
         try:
             data = await get_ingestion_status(ingestion_id)
@@ -356,7 +460,8 @@ def register(mcp) -> None:
             return _describe_api_error(exc, "reading status")
         return _summarize_status(data)
 
-    @mcp.tool(description=RECALL_DESC)
+    @mcp.tool(title="Recall relevant memories", description=RECALL_DESC, annotations=_READ)
+    @pin_identity
     async def recall_context(
         query: str,
         max_results: int | None = None,
@@ -379,15 +484,20 @@ def register(mcp) -> None:
         scope_label = _SCOPE_LABELS[scope_for(user_id, customer_id)]
         return _format_context(data) or f"Nothing remembered yet for {scope_label}."
 
-    @mcp.tool(description=LIST_DESC)
+    @mcp.tool(title="List recent memories", description=LIST_DESC, annotations=_READ)
+    @pin_identity
     async def list_recent_memories(
-        max_results: int = 10,
+        max_results: Annotated[int, Field(description="How many memories, 1 to 100.")] = 10,
         user_id: UserIdArg = None,
         customer_id: CustomerIdArg = None,
+        memory_type: Annotated[
+            Optional[str], Field(description="Only this memory type, e.g. fact or preference.")
+        ] = None,
     ) -> str:
         try:
-            data = await fetch_context(
-                None, max_results=max_results, user_id=user_id, customer_id=customer_id
+            data = await list_memories(
+                limit=max_results, user_id=user_id, customer_id=customer_id,
+                memory_type=memory_type,
             )
         except MissingTokenError as exc:
             return f"ERROR: {exc}"
@@ -395,7 +505,7 @@ def register(mcp) -> None:
             return f"ERROR: {exc} Retry this call with user_id only."
         except SynapAPIError as exc:
             return _soft_recall_error(exc)
-        return _format_context(data) or "No memories yet."
+        return _format_memory_list(data) or "No memories yet."
 
 
 # ---------------------------------------------------------------- navigation (D166, D167)
@@ -525,7 +635,8 @@ async def _run(coro, action: str, *, document: bool, flag: str) -> str:
 def register_knowledge(mcp) -> None:
     """Attach synap_describe and synap_query (behind SYNAP_KNOWLEDGE_QUERY)."""
 
-    @mcp.tool(description=DESCRIBE_DESC)
+    @mcp.tool(title="Describe what is known", description=DESCRIBE_DESC, annotations=_READ)
+    @pin_identity
     async def synap_describe(
         user_id: UserIdArg = None, customer_id: CustomerIdArg = None, scope: ScopeArg = None
     ) -> str:
@@ -534,7 +645,8 @@ def register_knowledge(mcp) -> None:
             "describing what is known", document=False, flag=KNOWLEDGE_FLAG,
         )
 
-    @mcp.tool(description=QUERY_DESC)
+    @mcp.tool(title="Query structured knowledge", description=QUERY_DESC, annotations=_READ)
+    @pin_identity
     async def synap_query(
         target: Annotated[str, Field(description="An entity or fact type from synap_describe, "
                                                  "e.g. \"Obligation\".")],
@@ -578,7 +690,8 @@ def register_navigation(mcp) -> None:
     """Attach synap_document_index and synap_document_read (behind
     SYNAP_DOCS_NAVIGATION)."""
 
-    @mcp.tool(description=INDEX_DESC)
+    @mcp.tool(title="Open a document's index", description=INDEX_DESC, annotations=_READ)
+    @pin_identity
     async def synap_document_index(
         document_key: Annotated[str, Field(description=(
             "The document's key, from a citation or a query result."))],
@@ -594,7 +707,8 @@ def register_navigation(mcp) -> None:
             "opening the document index", document=True, flag=NAVIGATION_FLAG,
         )
 
-    @mcp.tool(description=READ_DESC)
+    @mcp.tool(title="Read part of a document", description=READ_DESC, annotations=_READ)
+    @pin_identity
     async def synap_document_read(
         document_key: Annotated[str, Field(description=(
             "The document's key, from a citation or a query result."))],

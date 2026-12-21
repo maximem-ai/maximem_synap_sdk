@@ -1,0 +1,77 @@
+# Publishes @maximem/n8n-nodes-synap to npm with a provenance statement.
+#
+# This file belongs in the PUBLIC repo maximem-ai/maximem_synap_sdk at
+# .github/workflows/publish-n8n.yml. It lives here because scripts/sync_to_public.sh
+# deliberately doesn't sync workflow files, and npm provenance can't be generated
+# from a private repo. Copy it over by hand once (see ../README.md, "Publishing").
+#
+# n8n requires community nodes submitted for verification to be published from
+# GitHub Actions with npm provenance (from 1 May 2026).
+#
+# Auth, in order of preference:
+#   A. npm trusted publishing (OIDC, no secret). Needs npm >= 11.5.1 and
+#      Node >= 22.14; configure it on npmjs.com under the package's settings,
+#      Trusted Publisher: GitHub Actions, maximem-ai / maximem_synap_sdk,
+#      workflow publish-n8n.yml. The package must exist on npm first, so the very
+#      first release uses B.
+#   B. NPM_TOKEN repository secret (granular token, publish access to the
+#      @maximem scope). Provenance is still signed through the id-token below.
+
+name: Publish n8n node
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Pack and check only, do not publish'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish @maximem/n8n-nodes-synap
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm provenance and trusted publishing
+    defaults:
+      run:
+        working-directory: packages/integrations/synap-n8n
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+          cache: 'npm'
+          cache-dependency-path: packages/integrations/synap-n8n/package-lock.json
+
+      - name: Use npm 11 (trusted publishing needs npm >= 11.5.1)
+        run: npm install -g npm@^11.5.1
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+
+      - name: Scan the package the way n8n does
+        run: npx -y @n8n/scan-community-package .
+
+      - name: Publish with provenance
+        if: ${{ !inputs.dry_run }}
+        # prepublishOnly (n8n-node prerelease) refuses to publish unless RELEASE_MODE is set.
+        run: npm publish --provenance --access public
+        env:
+          RELEASE_MODE: 'true'
+          # Empty when trusted publishing is set up; npm then uses the OIDC token.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Dry run
+        if: ${{ inputs.dry_run }}
+        run: npm publish --dry-run --access public
+        env:
+          RELEASE_MODE: 'true'

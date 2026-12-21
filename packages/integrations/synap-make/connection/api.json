@@ -1,0 +1,31 @@
+{
+    "url": "https://api.maximem.ai/v1/me",
+    "method": "GET",
+    "headers": {
+        "authorization": "Bearer {{parameters.apiKey}}"
+    },
+    "response": {
+        "error": {
+            "401": {
+                "message": "[401] Your Synap API key is invalid or revoked. Check the key in the Synap dashboard and try again."
+            },
+            "403": {
+                "message": "[403] This Synap API key can't be used here. Create a runtime key in the Synap dashboard."
+            },
+            "message": "[{{statusCode}}] {{ifempty(body.message, ifempty(body.detail.message, ifempty(body.detail, 'The API key could not be checked.')))}}"
+        },
+        "metadata": {
+            "type": "text",
+            "value": "{{body.instance_id}} ({{if(body.user_context_isolation == 'equals_customer', 'individual users', if(body.user_context_isolation == 'strict', 'companies', 'account mode not set'))}})"
+        },
+        "data": {
+            "instanceId": "{{body.instance_id}}",
+            "accountMode": "{{body.user_context_isolation}}"
+        }
+    },
+    "log": {
+        "sanitize": [
+            "request.headers.authorization"
+        ]
+    }
+}

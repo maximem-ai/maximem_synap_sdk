@@ -16,6 +16,7 @@
 import type { AgentModel } from './agent-model.js';
 import { AuthenticationError, InvalidInputError } from './errors.js';
 import { getEnv } from './util/env.js';
+import { telemetryEnabled } from './util/telemetry.js';
 import { isLocalMode, localToken } from './local-mode.js';
 import { HttpTransport, type Credentials, type HttpTransportOptions } from './transport/http.js';
 import { documentFiltersOf, fetchContext, responseShapeOf } from './context/fetch.js';
@@ -111,6 +112,13 @@ export interface SynapClientOptions {
    */
   st_verbatim_overlay?: boolean | undefined;
   stVerbatimOverlay?: boolean | undefined;
+  /**
+   * Usage telemetry. In this SDK that is the context-audit event on the
+   * stream. On by default, matching Python's `telemetry`; `false` (or
+   * `SYNAP_TELEMETRY=0`) sends none. Cache-hit reports still go out, because
+   * the server bills hits from them. `SYNAP_TELEMETRY` overrides this either way.
+   */
+  telemetry?: boolean | undefined;
   /**
    * The model the agent runs on, and optionally its context window. Sent with
    * every recorded turn so the server sizes compaction to the agent's window
@@ -340,6 +348,7 @@ export class SynapClient {
   #localModelStarted = false;
   readonly #backfillAfter = new Map<string, number>();
   readonly #stVerbatimOverlay!: boolean | undefined;
+  readonly #telemetry!: boolean | undefined;
   #agentModel: AgentModel = {};
   #logger!: SynapLogger | undefined;
   readonly #stAuthoritative!: boolean | undefined;
@@ -534,6 +543,7 @@ export class SynapClient {
     this.#turnStore = new TurnStore();
     this.#shortTerm.attachArchive(this.#turnStore);
     this.#stVerbatimOverlay = options.st_verbatim_overlay ?? options.stVerbatimOverlay;
+    this.#telemetry = options.telemetry;
     this.#agentModel = {
       model: options.agent_model ?? options.agentModel,
       contextWindow: options.agent_context_window ?? options.agentContextWindow,
@@ -1216,6 +1226,7 @@ export class SynapClient {
   ): void {
     try {
       if (!this.instance.is_listening) return;
+      if (!telemetryEnabled(this.#telemetry)) return;
       this.instance._internal.sendContextAssembled({
         ...buildAssembledEvent({
           correlationId: newCorrelationId(),

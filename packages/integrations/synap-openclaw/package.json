@@ -1,0 +1,81 @@
+{
+  "name": "@maximem/openclaw-synap",
+  "version": "0.1.0",
+  "description": "Maximem Synap memory for OpenClaw gateways that serve many people: per-sender recall and capture, plus memory tools",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./openclaw.plugin.json": "./openclaw.plugin.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "!dist/__tests__",
+    "openclaw.plugin.json",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maximem-ai/maximem_synap_sdk.git",
+    "directory": "packages/integrations/synap-openclaw"
+  },
+  "homepage": "https://docs.maximem.ai",
+  "keywords": [
+    "synap",
+    "maximem",
+    "openclaw",
+    "openclaw-plugin",
+    "memory",
+    "agent-memory",
+    "multi-user"
+  ],
+  "license": "Apache-2.0",
+  "peerDependencies": {
+    "openclaw": ">=2026.12.11"
+  },
+  "peerDependenciesMeta": {
+    "openclaw": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.2.7"
+  },
+  "openclaw": {
+    "extensions": [
+      "./dist/index.js"
+    ],
+    "install": {
+      "npmSpec": "@maximem/openclaw-synap",
+      "clawhubSpec": "clawhub:@maximem/openclaw-synap",
+      "defaultChoice": "npm",
+      "minHostVersion": ">=2026.12.11"
+    },
+    "compat": {
+      "pluginApi": ">=2026.12.11"
+    },
+    "build": {
+      "openclawVersion": "2026.12.11"
+    }
+  }
+}

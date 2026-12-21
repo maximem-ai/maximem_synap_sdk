@@ -1,0 +1,43 @@
+[
+    {
+        "name": "search_query",
+        "type": "text",
+        "label": "Query",
+        "required": true,
+        "help": "What you want to know about the user, in plain words. For example, `meeting preferences` or the user's latest message."
+    },
+    {
+        "name": "user_id",
+        "type": "text",
+        "label": "User ID",
+        "required": true,
+        "help": "Your own stable ID for the end user, for example the contact ID from your CRM. Use the same ID every time for the same person. Use test IDs such as `test-user-1` while you build the scenario."
+    },
+    "rpc://customerIdField",
+    {
+        "name": "scope",
+        "type": "select",
+        "label": "Search in",
+        "required": false,
+        "default": "user",
+        "options": [
+            {
+                "label": "This user's memories",
+                "value": "user"
+            },
+            {
+                "label": "The whole company",
+                "value": "customer"
+            }
+        ],
+        "help": "**The whole company** searches every user of the customer and needs **Customer ID**. It works on company accounts only."
+    },
+    {
+        "name": "max_results",
+        "type": "uinteger",
+        "label": "Limit",
+        "required": false,
+        "default": 10,
+        "help": "Maximum number of memories to return."
+    }
+]

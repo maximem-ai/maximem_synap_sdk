@@ -1,0 +1,24 @@
+{
+    "url": "{{if(parameters.scope == 'customer', '/v1/context/customer/fetch', '/v1/context/user/fetch')}}",
+    "method": "POST",
+    "body": {
+        "search_query": [
+            "{{parameters.search_query}}"
+        ],
+        "user_id": "{{parameters.user_id}}",
+        "customer_id": "{{parameters.customer_id}}",
+        "max_results": "{{parameters.max_results}}",
+        "response_shape": "ranked"
+    },
+    "response": {
+        "output": {
+            "context_text": "{{contextText(body.context.items)}}",
+            "count": "{{length(ifempty(body.context.items, emptyarray))}}",
+            "items": "{{body.context.items}}",
+            "context": "{{body.context}}",
+            "profile": "{{body.profile}}",
+            "scope_note": "{{body.scope_note}}",
+            "ttl_seconds": "{{body.ttl_seconds}}"
+        }
+    }
+}

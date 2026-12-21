@@ -1,0 +1,27 @@
+{
+    "url": "/v1/memories",
+    "method": "GET",
+    "qs": {
+        "limit": 50,
+        "user_id": "{{parameters.user_id}}",
+        "customer_id": "{{parameters.customer_id}}",
+        "type": "{{parameters.type}}"
+    },
+    "response": {
+        "iterate": "{{body.items}}",
+        "output": "{{item}}",
+        "limit": "{{parameters.limit}}",
+        "trigger": {
+            "id": "{{item.id}}",
+            "date": "{{item.created_at}}",
+            "type": "date",
+            "order": "desc"
+        }
+    },
+    "pagination": {
+        "qs": {
+            "cursor": "{{body.next_cursor}}"
+        },
+        "condition": "{{body.has_more}}"
+    }
+}

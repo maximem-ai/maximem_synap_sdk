@@ -10,7 +10,7 @@
  *   - wrapGenerate: passes through underlying result
  *   - wrapGenerate: writes memory with correct transcript
  *   - wrapGenerate: memory write failure is non-fatal (no throw)
- *   - wrapGenerate: no memory write when result.text is empty/undefined
+ *   - wrapGenerate: no memory write when textOf(result) is empty/undefined
  *   - wrapGenerate: gRPC sendConversationEvent called when grpcClient is connected
  *   - wrapStream: accumulates text-delta parts
  *   - wrapStream: forwards all stream parts including non-text-delta
@@ -22,19 +22,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createSynapMiddleware } from '../middleware.js';
 import { AnticipationCache } from '../context/anticipation-cache.js';
-import type { LanguageModelV1Prompt } from '@ai-sdk/provider';
+import type { LanguageModelV4Prompt } from '@ai-sdk/provider';
 import type { Credentials, CachedBundle, RawContextItem } from '../types.js';
 import type { GrpcStreamClient } from '../grpc/stream-client.js';
+import { genResult } from './helpers/v4.js';
 
 // ─── Fixtures ───────────────────────────────────────────────────────────────
 
 const creds: Credentials = { api_key: 'sk-mw-test', client_id: 'cli_mw', instance_id: 'inst_mw' };
 
-const userPrompt: LanguageModelV1Prompt = [
+const userPrompt: LanguageModelV4Prompt = [
   { role: 'user', content: [{ type: 'text', text: 'hello distributed sharding' }] },
 ];
 
-const promptWithSystem: LanguageModelV1Prompt = [
+const promptWithSystem: LanguageModelV4Prompt = [
   { role: 'system', content: 'You are an expert.' },
   { role: 'user', content: [{ type: 'text', text: 'how does sharding work?' }] },
 ];
@@ -81,15 +82,14 @@ function makeBundle(overrides: Partial<CachedBundle> = {}): CachedBundle {
 }
 
 function makeDoGenerate(text = 'test response') {
-  return vi.fn().mockResolvedValue({
-    text,
-    finishReason: 'stop',
-    usage: { promptTokens: 10, completionTokens: 5 },
-    rawCall: { rawPrompt: '', rawSettings: {} },
-  });
+  return vi.fn().mockResolvedValue(genResult(text));
 }
 
-function makeStreamDoStream(parts: Array<{ type: string; textDelta?: string; [k: string]: unknown }>) {
+/** The reply text of a V4 generate result. */
+const textOf = (r: { content: Array<{ type: string; text?: string }> }) =>
+  r.content.filter((p) => p.type === 'text').map((p) => p.text).join('');
+
+function makeStreamDoStream(parts: Array<{ type: string; delta?: string; [k: string]: unknown }>) {
   return vi.fn().mockResolvedValue({
     stream: new ReadableStream({
       start(controller) {
@@ -208,10 +208,7 @@ describe('createSynapMiddleware.transformParams', () => {
 
     // Should not throw; prompt unchanged
     expect(result.prompt).toBe(userPrompt);
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('[synap]'),
-      expect.anything(),
-    );
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('[synap] recall failed'));
 
     warnSpy.mockRestore();
   });
@@ -222,7 +219,7 @@ describe('createSynapMiddleware.transformParams', () => {
     const mw = buildMiddleware({ cache });
 
     // Use the same query keywords as the bundle vocabulary to guarantee BM25 hit
-    const promptWithSysAndMatchingQuery: LanguageModelV1Prompt = [
+    const promptWithSysAndMatchingQuery: LanguageModelV4Prompt = [
       { role: 'system', content: 'You are an expert.' },
       { role: 'user', content: [{ type: 'text', text: 'distributed systems sharding' }] },
     ];
@@ -244,9 +241,10 @@ describe('createSynapMiddleware.transformParams', () => {
     global.fetch = mockF as unknown as typeof fetch;
 
     const mw = buildMiddleware({ cache, baseUrl: 'https://synap.test' });
-    const { prompt } = await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
+    const tp = await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
+    const { prompt } = tp;
     expect(prompt[0].role).toBe('system'); // injected
-    await mw.wrapGenerate!({ doGenerate: makeDoGenerate('ok'), params: { prompt } as any } as any);
+    await mw.wrapGenerate!({ doGenerate: makeDoGenerate('ok'), params: tp } as any);
     await new Promise(r => setTimeout(r, 10));
 
     const writes = mockF.mock.calls.filter(([url]) => String(url).includes('/v1/conversations/messages'));
@@ -275,12 +273,12 @@ describe('createSynapMiddleware.wrapGenerate', () => {
   it('returns the underlying doGenerate result unchanged', async () => {
     global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) }) as unknown as typeof fetch;
     const mw = buildMiddleware();
-    await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
+    const tp = await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
 
     const doGenerate = makeDoGenerate('The real answer');
-    const result = await mw.wrapGenerate!({ doGenerate, params: { prompt: userPrompt } as any } as any);
-    expect(result.text).toBe('The real answer');
-    expect(result.finishReason).toBe('stop');
+    const result = await mw.wrapGenerate!({ doGenerate, params: tp } as any);
+    expect(textOf(result)).toBe('The real answer');
+    expect(result.finishReason.unified).toBe('stop');
   });
 
   it('does not throw when memory write fails', async () => {
@@ -288,22 +286,22 @@ describe('createSynapMiddleware.wrapGenerate', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     const mw = buildMiddleware();
-    await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
-    const result = await mw.wrapGenerate!({ doGenerate: makeDoGenerate('ok'), params: { prompt: userPrompt } as any } as any);
+    const tp = await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
+    const result = await mw.wrapGenerate!({ doGenerate: makeDoGenerate('ok'), params: tp } as any);
 
-    expect(result.text).toBe('ok');
+    expect(textOf(result)).toBe('ok');
     warnSpy.mockRestore();
   });
 
-  it('records no reply when result.text is falsy', async () => {
+  it('records no reply when textOf(result) is falsy', async () => {
     const mockF = mockOkFetch();
     global.fetch = mockF as unknown as typeof fetch;
 
     const mw = buildMiddleware();
-    await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
+    const tp = await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
     await mw.wrapGenerate!({
-      doGenerate: vi.fn().mockResolvedValue({ text: '', finishReason: 'stop', usage: {} }),
-      params: { prompt: userPrompt } as any,
+      doGenerate: vi.fn().mockResolvedValue(genResult('')),
+      params: tp,
     } as any);
 
     // Only the context fetch would have been called (if cache miss), but NOT the memory write
@@ -326,8 +324,8 @@ describe('createSynapMiddleware.wrapGenerate', () => {
     } as unknown as GrpcStreamClient;
 
     const mw = buildMiddleware({ grpcClient: mockGrpc });
-    await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
-    await mw.wrapGenerate!({ doGenerate: makeDoGenerate('response'), params: { prompt: userPrompt } as any } as any);
+    const tp = await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
+    await mw.wrapGenerate!({ doGenerate: makeDoGenerate('response'), params: tp } as any);
 
     // Allow fire-and-forget to settle
     await new Promise(r => setTimeout(r, 20));
@@ -340,9 +338,9 @@ describe('createSynapMiddleware.wrapGenerate', () => {
 
     // Just verifying no error is thrown when grpcClient=null
     const mw = buildMiddleware({ grpcClient: null });
-    await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
+    const tp = await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
     await expect(
-      mw.wrapGenerate!({ doGenerate: makeDoGenerate('ok'), params: { prompt: userPrompt } as any } as any),
+      mw.wrapGenerate!({ doGenerate: makeDoGenerate('ok'), params: tp } as any),
     ).resolves.toBeDefined();
   });
 
@@ -356,8 +354,8 @@ describe('createSynapMiddleware.wrapGenerate', () => {
     } as unknown as GrpcStreamClient;
 
     const mw = buildMiddleware({ grpcClient: mockGrpc });
-    await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
-    await mw.wrapGenerate!({ doGenerate: makeDoGenerate('ok'), params: { prompt: userPrompt } as any } as any);
+    const tp = await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
+    await mw.wrapGenerate!({ doGenerate: makeDoGenerate('ok'), params: tp } as any);
 
     await new Promise(r => setTimeout(r, 20));
     expect(mockGrpc.sendConversationEvent).not.toHaveBeenCalled();
@@ -392,22 +390,22 @@ describe('createSynapMiddleware.wrapStream', () => {
   it('forwards all stream parts through unchanged', async () => {
     global.fetch = mockOkFetch() as unknown as typeof fetch;
     const mw = buildMiddleware();
-    await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
+    const tp = await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
 
     const parts = [
-      { type: 'text-delta', textDelta: 'Hello' },
-      { type: 'text-delta', textDelta: ' world' },
+      { type: 'text-delta', id: 't', delta: 'Hello' },
+      { type: 'text-delta', id: 't', delta: ' world' },
       { type: 'finish', finishReason: 'stop', usage: {} },
     ];
     const { stream } = await mw.wrapStream!({
       doStream: makeStreamDoStream(parts),
-      params: { prompt: userPrompt } as any,
+      params: tp,
     } as any);
 
     const collected = await collectStream(stream);
     expect(collected).toHaveLength(3);
-    expect(collected[0]).toEqual({ type: 'text-delta', textDelta: 'Hello' });
-    expect(collected[1]).toEqual({ type: 'text-delta', textDelta: ' world' });
+    expect(collected[0]).toEqual({ type: 'text-delta', id: 't', delta: 'Hello' });
+    expect(collected[1]).toEqual({ type: 'text-delta', id: 't', delta: ' world' });
     expect(collected[2]).toEqual({ type: 'finish', finishReason: 'stop', usage: {} });
   });
 
@@ -415,15 +413,15 @@ describe('createSynapMiddleware.wrapStream', () => {
     const mockF = mockOkFetch();
     global.fetch = mockF as unknown as typeof fetch;
     const mw = buildMiddleware({ baseUrl: 'https://synap.test' });
-    await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
+    const tp = await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
 
     const { stream } = await mw.wrapStream!({
       doStream: makeStreamDoStream([
-        { type: 'text-delta', textDelta: 'Hello' },
-        { type: 'text-delta', textDelta: ', world!' },
+        { type: 'text-delta', id: 't', delta: 'Hello' },
+        { type: 'text-delta', id: 't', delta: ', world!' },
         { type: 'finish', finishReason: 'stop' },
       ]),
-      params: { prompt: userPrompt } as any,
+      params: tp,
     } as any);
 
     await collectStream(stream);
@@ -446,13 +444,13 @@ describe('createSynapMiddleware.wrapStream', () => {
     const mockF = mockOkFetch();
     global.fetch = mockF as unknown as typeof fetch;
     const mw = buildMiddleware({ baseUrl: 'https://synap.test' });
-    await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
+    const tp = await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
 
     const { stream } = await mw.wrapStream!({
       doStream: makeStreamDoStream([
         { type: 'finish', finishReason: 'stop' }, // no text-delta
       ]),
-      params: { prompt: userPrompt } as any,
+      params: tp,
     } as any);
 
     await collectStream(stream);
@@ -468,12 +466,12 @@ describe('createSynapMiddleware.wrapStream', () => {
   it('passes through non-text-delta stream parts (e.g. tool-call)', async () => {
     global.fetch = mockOkFetch() as unknown as typeof fetch;
     const mw = buildMiddleware();
-    await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
+    const tp = await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
 
     const toolCallPart = { type: 'tool-call', toolCallId: 'tc1', toolName: 'search', args: '{}' };
     const { stream } = await mw.wrapStream!({
       doStream: makeStreamDoStream([toolCallPart, { type: 'finish', finishReason: 'tool-calls' }]),
-      params: { prompt: userPrompt } as any,
+      params: tp,
     } as any);
 
     const collected = await collectStream(stream);
@@ -483,18 +481,18 @@ describe('createSynapMiddleware.wrapStream', () => {
   it('propagates stream errors through the wrapped stream', async () => {
     global.fetch = mockOkFetch() as unknown as typeof fetch;
     const mw = buildMiddleware();
-    await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
+    const tp = await mw.transformParams!({ params: { prompt: userPrompt } as any, type: 'generate' } as any);
 
     const errorStream = new ReadableStream({
       start(controller) {
-        controller.enqueue({ type: 'text-delta', textDelta: 'partial' });
+        controller.enqueue({ type: 'text-delta', id: 't', delta: 'partial' });
         controller.error(new Error('Stream broke'));
       },
     });
 
     const { stream } = await mw.wrapStream!({
       doStream: vi.fn().mockResolvedValue({ stream: errorStream }),
-      params: { prompt: userPrompt } as any,
+      params: tp,
     } as any);
 
     await expect(collectStream(stream)).rejects.toThrow('Stream broke');
@@ -519,23 +517,23 @@ describe('createSynapMiddleware prompt stack — sequential calls', () => {
     global.fetch = mockOkFetch() as unknown as typeof fetch;
     const mw = buildMiddleware({ baseUrl: 'https://synap.test' });
 
-    const prompt1: LanguageModelV1Prompt = [
+    const prompt1: LanguageModelV4Prompt = [
       { role: 'user', content: [{ type: 'text', text: 'first call' }] },
     ];
-    const prompt2: LanguageModelV1Prompt = [
+    const prompt2: LanguageModelV4Prompt = [
       { role: 'user', content: [{ type: 'text', text: 'second call' }] },
     ];
 
     // First call
-    await mw.transformParams!({ params: { prompt: prompt1 } as any, type: 'generate' } as any);
-    const result1 = await mw.wrapGenerate!({ doGenerate: makeDoGenerate('reply 1'), params: { prompt: prompt1 } as any } as any);
+    const tp1 = await mw.transformParams!({ params: { prompt: prompt1 } as any, type: 'generate' } as any);
+    const result1 = await mw.wrapGenerate!({ doGenerate: makeDoGenerate('reply 1'), params: tp1 } as any);
 
     // Second call
-    await mw.transformParams!({ params: { prompt: prompt2 } as any, type: 'generate' } as any);
-    const result2 = await mw.wrapGenerate!({ doGenerate: makeDoGenerate('reply 2'), params: { prompt: prompt2 } as any } as any);
+    const tp2 = await mw.transformParams!({ params: { prompt: prompt2 } as any, type: 'generate' } as any);
+    const result2 = await mw.wrapGenerate!({ doGenerate: makeDoGenerate('reply 2'), params: tp2 } as any);
 
-    expect(result1.text).toBe('reply 1');
-    expect(result2.text).toBe('reply 2');
+    expect(textOf(result1)).toBe('reply 1');
+    expect(textOf(result2)).toBe('reply 2');
   });
 });
 

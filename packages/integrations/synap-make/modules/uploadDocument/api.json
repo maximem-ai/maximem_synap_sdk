@@ -1,0 +1,23 @@
+{
+    "url": "/v1/memories/upload",
+    "method": "POST",
+    "type": "multipart/form-data",
+    "headers": {
+        "Idempotency-Key": "{{idempotencyKey('make', 'upload_document', parameters.user_id, parameters.customer_id, '', sha256Hex(parameters.data))}}"
+    },
+    "body": {
+        "file": {
+            "value": "{{parameters.data}}",
+            "options": {
+                "filename": "{{parameters.fileName}}"
+            }
+        },
+        "user_id": "{{parameters.user_id}}",
+        "customer_id": "{{parameters.customer_id}}",
+        "relationship_type": "{{if(parameters.customer_id, 'b2b', 'b2c')}}",
+        "document_type": "{{parameters.document_type}}"
+    },
+    "response": {
+        "output": "{{body}}"
+    }
+}

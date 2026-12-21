@@ -1,0 +1,71 @@
+{
+    "context_text": "- Prefers morning meetings\n- Works at Acme as a product manager",
+    "count": 2,
+    "items": [
+        {
+            "id": "mem_003",
+            "rank": 1,
+            "content": "Prefers morning meetings",
+            "category": "scheduling",
+            "confidence": 0.92,
+            "source": "memory",
+            "matched_queries": [
+                "meeting time"
+            ],
+            "metadata": {},
+            "temporal_confidence": 0,
+            "source_document_id": "doc_1"
+        },
+        {
+            "id": "mem_002",
+            "rank": 2,
+            "content": "Works at Acme as a product manager",
+            "category": "work",
+            "confidence": 0.88,
+            "source": "memory",
+            "matched_queries": [
+                "meeting time"
+            ],
+            "metadata": {},
+            "temporal_confidence": 0,
+            "source_document_id": "doc_1"
+        }
+    ],
+    "context": {
+        "items": [
+            {
+                "id": "mem_003",
+                "rank": 1,
+                "content": "Prefers morning meetings",
+                "category": "scheduling",
+                "confidence": 0.92,
+                "source": "memory",
+                "matched_queries": [
+                    "meeting time"
+                ],
+                "metadata": {},
+                "temporal_confidence": 0,
+                "source_document_id": "doc_1"
+            },
+            {
+                "id": "mem_002",
+                "rank": 2,
+                "content": "Works at Acme as a product manager",
+                "category": "work",
+                "confidence": 0.88,
+                "source": "memory",
+                "matched_queries": [
+                    "meeting time"
+                ],
+                "metadata": {},
+                "temporal_confidence": 0,
+                "source_document_id": "doc_1"
+            }
+        ],
+        "earliest_event_date": null,
+        "latest_event_date": null
+    },
+    "profile": null,
+    "scope_note": null,
+    "ttl_seconds": 300
+}

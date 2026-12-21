@@ -10,7 +10,7 @@ Tests:
   - Various terminal-status aliases (done, success, partial_success)
   - recall_context with customer_id uses customer scope on B2B, and is refused
     with an actionable ERROR on B2C
-  - list_recent_memories happy path (no search_query)
+  - list_recent_memories happy path (GET /api/v1/memories)
   - list_recent_memories missing token returns ERROR string
   - recall_context with user_id uses user scope
   - log_exchange with conversation_id metadata is forwarded
@@ -357,12 +357,13 @@ async def test_list_recent_memories_customer_id_on_b2c_is_an_error(with_token):
     """The third scoped tool obeys the same rule. Two of three would be worse than
     none, because the exception is the one an agent would settle on."""
     mock_whoami(B2C)
-    respx.post(f"{API_BASE}/v1/context/customer/fetch").mock(
-        return_value=httpx.Response(200, json={"context": {}})
+    route = respx.get(f"{API_BASE}/api/v1/memories").mock(
+        return_value=httpx.Response(200, json={"items": [], "next_cursor": None, "has_more": False})
     )
     text = _text(await mcp.call_tool("list_recent_memories", {"customer_id": "c1"}))
     assert "ERROR" in text
     assert "No memories yet" not in text
+    assert not route.called
 
 
 @respx.mock
@@ -467,79 +468,99 @@ async def test_recall_context_402_soft_fail(with_token):
 
 
 # ---------------------------------------------------------------------------
-# list_recent_memories — extended behavior
+# list_recent_memories — GET /api/v1/memories (PHASE1_SPEC.md 4.3)
 # ---------------------------------------------------------------------------
+
+_PAGE = {
+    "items": [
+        {"id": "m2", "content": "Prefers async", "memory_type": "preference", "scope": "user",
+         "user_id": "telegram:1", "customer_id": None, "created_at": "2026-12-15T09:12:44Z"},
+        {"id": "m1", "content": "Likes Python", "memory_type": "fact", "scope": "client",
+         "user_id": None, "customer_id": None, "created_at": "2026-12-15T09:00:00Z"},
+    ],
+    "next_cursor": None,
+    "has_more": False,
+}
+_EMPTY = {"items": [], "next_cursor": None, "has_more": False}
 
 
 @respx.mock
 async def test_list_recent_memories_happy_path(with_token):
-    """list_recent_memories with a full context response returns formatted lines."""
-    respx.post(f"{API_BASE}/v1/context/client/fetch").mock(
-        return_value=httpx.Response(
-            200,
-            json={
-                "context": {
-                    "facts": [{"content": "Likes Python"}],
-                    "preferences": [{"content": "Prefers async"}],
-                }
-            },
-        )
-    )
-    result = await mcp.call_tool("list_recent_memories", {})
-    text = _text(result)
-    assert "Likes Python" in text
-    assert "Prefers async" in text
+    """One line per memory, newest first, with whose it is and when."""
+    respx.get(f"{API_BASE}/api/v1/memories").mock(return_value=httpx.Response(200, json=_PAGE))
+    text = _text(await mcp.call_tool("list_recent_memories", {}))
+    lines = text.splitlines()
+    assert lines[0] == "- (preference) Prefers async [user_id: telegram:1, 2026-12-15T09:12:44Z]"
+    assert lines[1] == "- (fact) Likes Python [scope: client, 2026-12-15T09:00:00Z]"
 
 
 @respx.mock
-async def test_list_recent_memories_no_context_returns_no_memories(with_token):
-    """Empty context -> 'No memories yet.' sentinel."""
-    respx.post(f"{API_BASE}/v1/context/client/fetch").mock(
+async def test_list_recent_memories_is_not_a_context_fetch(with_token):
+    """The tool used to run a no-query context fetch, which returns ranked context,
+    not what was learned most recently."""
+    fetch = respx.post(url__regex=rf"{API_BASE}/v1/context/.*").mock(
         return_value=httpx.Response(200, json={"context": {}})
     )
-    result = await mcp.call_tool("list_recent_memories", {})
-    text = _text(result)
+    route = respx.get(f"{API_BASE}/api/v1/memories").mock(return_value=httpx.Response(200, json=_EMPTY))
+    await mcp.call_tool("list_recent_memories", {})
+    assert route.called and not fetch.called
+
+
+@respx.mock
+async def test_list_recent_memories_no_items_returns_no_memories(with_token):
+    respx.get(f"{API_BASE}/api/v1/memories").mock(return_value=httpx.Response(200, json=_EMPTY))
+    text = _text(await mcp.call_tool("list_recent_memories", {}))
     assert "no memories" in text.lower()
 
 
 @respx.mock
-async def test_list_recent_memories_passes_null_search_query(with_token):
-    """list_recent_memories sends search_query=null (no specific query)."""
-    import json
-
-    route = respx.post(f"{API_BASE}/v1/context/client/fetch").mock(
-        return_value=httpx.Response(200, json={"context": {}})
-    )
-    await mcp.call_tool("list_recent_memories", {})
-    sent = json.loads(route.calls.last.request.read().decode())
-    assert sent.get("search_query") is None
-
-
-@respx.mock
-async def test_list_recent_memories_respects_max_results(with_token):
-    """max_results param is forwarded."""
-    import json
-
-    route = respx.post(f"{API_BASE}/v1/context/client/fetch").mock(
-        return_value=httpx.Response(200, json={"context": {}})
-    )
+async def test_list_recent_memories_sends_max_results_as_limit_and_only_given_params(with_token):
+    route = respx.get(f"{API_BASE}/api/v1/memories").mock(return_value=httpx.Response(200, json=_EMPTY))
     await mcp.call_tool("list_recent_memories", {"max_results": 5})
-    sent = json.loads(route.calls.last.request.read().decode())
-    assert sent["max_results"] == 5
+    assert dict(route.calls.last.request.url.params) == {"limit": "5"}
 
 
 @respx.mock
-async def test_list_recent_memories_user_scope(with_token):
-    """user_id routes the list call to user scope."""
-    import json
+async def test_list_recent_memories_clamps_max_results(with_token):
+    route = respx.get(f"{API_BASE}/api/v1/memories").mock(return_value=httpx.Response(200, json=_EMPTY))
+    await mcp.call_tool("list_recent_memories", {"max_results": 500})
+    assert route.calls.last.request.url.params["limit"] == "100"
 
-    route = respx.post(f"{API_BASE}/v1/context/user/fetch").mock(
-        return_value=httpx.Response(200, json={"context": {}})
+
+@respx.mock
+async def test_list_recent_memories_user_scope_and_type(with_token):
+    route = respx.get(f"{API_BASE}/api/v1/memories").mock(return_value=httpx.Response(200, json=_EMPTY))
+    await mcp.call_tool("list_recent_memories", {"user_id": "u3", "memory_type": "fact"})
+    assert dict(route.calls.last.request.url.params) == {"user_id": "u3", "type": "fact", "limit": "10"}
+
+
+@respx.mock
+async def test_list_recent_memories_customer_id_on_b2b_is_sent(with_token):
+    mock_whoami(B2B)
+    route = respx.get(f"{API_BASE}/api/v1/memories").mock(return_value=httpx.Response(200, json=_EMPTY))
+    await mcp.call_tool("list_recent_memories", {"customer_id": "acme", "user_id": "dana"})
+    params = dict(route.calls.last.request.url.params)
+    assert params["customer_id"] == "acme" and params["user_id"] == "dana"
+
+
+@respx.mock
+async def test_list_recent_memories_says_when_there_are_more(with_token):
+    respx.get(f"{API_BASE}/api/v1/memories").mock(
+        return_value=httpx.Response(200, json={**_PAGE, "has_more": True, "next_cursor": "c"})
     )
-    await mcp.call_tool("list_recent_memories", {"user_id": "u3"})
-    assert route.called
-    sent = json.loads(route.calls.last.request.read().decode())
-    assert sent.get("user_id") == "u3"
+    text = _text(await mcp.call_tool("list_recent_memories", {"max_results": 2}))
+    assert "more memories exist" in text
+
+
+@respx.mock
+async def test_list_recent_memories_400_is_an_error_with_the_fix(with_token):
+    """A rejected shape (B2B user_id without customer_id) must not read as 'no memories'."""
+    respx.get(f"{API_BASE}/api/v1/memories").mock(
+        return_value=httpx.Response(400, json={"detail": "B2B instance: user_id provided without customer_id."})
+    )
+    text = _text(await mcp.call_tool("list_recent_memories", {"user_id": "dana"}))
+    assert "ERROR" in text
+    assert "No memories yet" not in text
 
 
 async def test_list_recent_memories_missing_token_returns_error(no_token):
@@ -552,12 +573,8 @@ async def test_list_recent_memories_missing_token_returns_error(no_token):
 @respx.mock
 async def test_list_recent_memories_500_soft_fails(with_token):
     """A 5xx on list is soft-failed, not raised."""
-    respx.post(f"{API_BASE}/v1/context/client/fetch").mock(
-        return_value=httpx.Response(500, text="boom")
-    )
-    result = await mcp.call_tool("list_recent_memories", {})
-    text = _text(result)
-    # Soft fail — must not be an unhandled exception; benign message returned
+    respx.get(f"{API_BASE}/api/v1/memories").mock(return_value=httpx.Response(500, text="boom"))
+    text = _text(await mcp.call_tool("list_recent_memories", {}))
     assert text  # non-empty
     assert "ERROR" not in text  # soft policy
 

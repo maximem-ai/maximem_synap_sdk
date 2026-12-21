@@ -1,0 +1,177 @@
+[
+    {
+        "name": "context_text",
+        "type": "text",
+        "label": "Context text"
+    },
+    {
+        "name": "count",
+        "type": "uinteger",
+        "label": "Count"
+    },
+    {
+        "name": "items",
+        "type": "array",
+        "label": "Items",
+        "spec": [
+            {
+                "name": "id",
+                "type": "text",
+                "label": "ID"
+            },
+            {
+                "name": "rank",
+                "type": "uinteger",
+                "label": "Rank"
+            },
+            {
+                "name": "content",
+                "type": "text",
+                "label": "Content"
+            },
+            {
+                "name": "category",
+                "type": "text",
+                "label": "Category"
+            },
+            {
+                "name": "confidence",
+                "type": "number",
+                "label": "Confidence"
+            },
+            {
+                "name": "source",
+                "type": "text",
+                "label": "Source"
+            },
+            {
+                "name": "source_document_id",
+                "type": "text",
+                "label": "Source document ID"
+            },
+            {
+                "name": "said_at",
+                "type": "text",
+                "label": "Said at"
+            },
+            {
+                "name": "event_date",
+                "type": "text",
+                "label": "Event date"
+            },
+            {
+                "name": "matched_queries",
+                "type": "array",
+                "label": "Matched queries",
+                "spec": {
+                    "type": "text"
+                }
+            },
+            {
+                "name": "metadata",
+                "type": "collection",
+                "label": "Metadata",
+                "spec": []
+            }
+        ]
+    },
+    {
+        "name": "context",
+        "type": "collection",
+        "label": "Context",
+        "spec": [
+            {
+                "name": "items",
+                "type": "array",
+                "label": "Items",
+                "spec": [
+                    {
+                        "name": "id",
+                        "type": "text",
+                        "label": "ID"
+                    },
+                    {
+                        "name": "rank",
+                        "type": "uinteger",
+                        "label": "Rank"
+                    },
+                    {
+                        "name": "content",
+                        "type": "text",
+                        "label": "Content"
+                    },
+                    {
+                        "name": "category",
+                        "type": "text",
+                        "label": "Category"
+                    },
+                    {
+                        "name": "confidence",
+                        "type": "number",
+                        "label": "Confidence"
+                    },
+                    {
+                        "name": "source",
+                        "type": "text",
+                        "label": "Source"
+                    },
+                    {
+                        "name": "source_document_id",
+                        "type": "text",
+                        "label": "Source document ID"
+                    },
+                    {
+                        "name": "said_at",
+                        "type": "text",
+                        "label": "Said at"
+                    },
+                    {
+                        "name": "event_date",
+                        "type": "text",
+                        "label": "Event date"
+                    },
+                    {
+                        "name": "matched_queries",
+                        "type": "array",
+                        "label": "Matched queries",
+                        "spec": {
+                            "type": "text"
+                        }
+                    },
+                    {
+                        "name": "metadata",
+                        "type": "collection",
+                        "label": "Metadata",
+                        "spec": []
+                    }
+                ]
+            },
+            {
+                "name": "earliest_event_date",
+                "type": "text",
+                "label": "Earliest event date"
+            },
+            {
+                "name": "latest_event_date",
+                "type": "text",
+                "label": "Latest event date"
+            }
+        ]
+    },
+    {
+        "name": "profile",
+        "type": "collection",
+        "label": "Profile",
+        "spec": []
+    },
+    {
+        "name": "scope_note",
+        "type": "text",
+        "label": "Scope note"
+    },
+    {
+        "name": "ttl_seconds",
+        "type": "uinteger",
+        "label": "TTL seconds"
+    }
+]

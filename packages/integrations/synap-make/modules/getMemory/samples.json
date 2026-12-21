@@ -1,0 +1,11 @@
+{
+    "memory_id": "mem_003",
+    "memory_type": "preference",
+    "content": "Prefers morning meetings",
+    "category": "scheduling",
+    "subcategory": null,
+    "confidence": 0.92,
+    "created_at": "2026-12-15T10:02:00Z",
+    "updated_at": null,
+    "source_document_id": "doc_1"
+}

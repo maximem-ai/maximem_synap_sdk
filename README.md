@@ -328,6 +328,8 @@ agent = ReActAgent.from_tools(tools, memory=memory)
 | Strands Agents | [`maximem-synap-strands-agents`](packages/integrations/synap-strands-agents/) | `pip install maximem-synap-strands-agents` |
 | CAMEL-AI | [`maximem-synap-camel-ai`](packages/integrations/synap-camel-ai/) | `pip install maximem-synap-camel-ai` |
 | Smolagents | [`maximem-synap-smolagents`](packages/integrations/synap-smolagents/) | `pip install maximem-synap-smolagents` |
+| OpenClaw | [`@maximem/openclaw-synap`](packages/integrations/synap-openclaw/) | `npm i @maximem/openclaw-synap` |
+| Hermes Agent | [`maximem-synap-hermes`](packages/integrations/synap-hermes/) | `pip install maximem-synap-hermes` |
 | Deepagents | [`maximem-synap-deepagents`](packages/integrations/synap-deepagents/) | `pip install maximem-synap-deepagents` |
 | Remote MCP Server | [`maximem-synap-mcp-server`](packages/mcps/synap-mcp-server/) | `pip install maximem-synap-mcp-server` |
 

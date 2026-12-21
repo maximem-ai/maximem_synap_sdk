@@ -171,3 +171,37 @@ class TestHarnessSurface:
             if "filterwarnings" in line or "simplefilter" in line
         ]
         assert offenders == [], f"warning filters found: {offenders}"
+
+
+class TestHarnessCheck:
+    """`require_harness` names the right fix for each missing piece."""
+
+    def _fake(self, monkeypatch, **attrs):
+        import sys
+        import types
+
+        fake = types.ModuleType("agent_framework")
+        fake.__version__ = "9.9.9"
+        for name, value in attrs.items():
+            setattr(fake, name, value)
+        monkeypatch.setitem(sys.modules, "agent_framework", fake)
+
+    def test_removed_topic_memory_says_removed_not_upgrade(self, monkeypatch):
+        from synap_microsoft_agent._harness_compat import require_harness
+
+        self._fake(monkeypatch, AgentFileStore=object)
+        with pytest.raises(ImportError, match="removed it after 31 Dec 2026"):
+            require_harness("MemoryStore")
+
+    def test_file_store_check_survives_topic_memory_removal(self, monkeypatch):
+        from synap_microsoft_agent._harness_compat import require_harness
+
+        self._fake(monkeypatch, AgentFileStore=object)
+        require_harness("AgentFileStore")
+
+    def test_old_install_says_upgrade(self, monkeypatch):
+        from synap_microsoft_agent._harness_compat import require_harness
+
+        self._fake(monkeypatch)
+        with pytest.raises(ImportError, match="agent-framework>=1.13"):
+            require_harness("AgentFileStore")

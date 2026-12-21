@@ -1,0 +1,12 @@
+{
+    "id": "mem_003",
+    "content": "Prefers morning meetings",
+    "memory_type": "preference",
+    "category": "scheduling",
+    "confidence": 0.92,
+    "user_id": "nocode-user-1",
+    "customer_id": null,
+    "scope": "user",
+    "created_at": "2026-12-15T10:02:00Z",
+    "source_document_id": "doc_1"
+}

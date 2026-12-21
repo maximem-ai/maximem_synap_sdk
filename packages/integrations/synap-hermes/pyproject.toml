@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "maximem-synap-hermes"
+version = "0.1.1"
+description = "Maximem Synap memory provider for Hermes Agent: per-user memory for multi-user agents"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+authors = [{name = "Synap Team"}]
+keywords = ["synap", "memory", "hermes", "hermes-agent", "ai", "context"]
+
+# Upper bounds on purpose: the Hermes plugin catalog asks for floor + cap (admission rule 10).
+dependencies = [
+    "maximem-synap>=0.10.0,<1.0",
+    "maximem-synap-integrations-common>=0.3.1,<0.4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0", "pytest-asyncio>=0.21"]
+
+# Hermes loads this folder as a directory plugin (``__init__.py`` at the root);
+# the same files ship on PyPI as the ``synap_hermes`` package.
+[tool.setuptools]
+package-dir = {"synap_hermes" = "."}
+packages = ["synap_hermes"]
+
+[project.entry-points."hermes_agent.memory_providers"]
+maximem-synap = "synap_hermes:register"

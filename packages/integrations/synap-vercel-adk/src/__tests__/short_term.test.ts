@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { LanguageModelV1Prompt } from '@ai-sdk/provider';
+import type { LanguageModelV4Prompt } from '@ai-sdk/provider';
 import type { Credentials } from '../types.js';
 import {
   fetchShortTermContext,
@@ -162,10 +162,10 @@ describe('buildShortTermSystemBlock', () => {
 // ─── injectShortTermIntoPrompt ────────────────────────────────────────────────
 
 describe('injectShortTermIntoPrompt', () => {
-  const userMsg: LanguageModelV1Prompt = [
+  const userMsg: LanguageModelV4Prompt = [
     { role: 'user', content: [{ type: 'text', text: 'hi' }] },
   ];
-  const withSystem: LanguageModelV1Prompt = [
+  const withSystem: LanguageModelV4Prompt = [
     { role: 'system', content: 'You are helpful.' },
     { role: 'user', content: [{ type: 'text', text: 'hi' }] },
   ];
@@ -207,13 +207,13 @@ describe('injectShortTermIntoPrompt', () => {
   describe('never repeats turns the prompt already carries', () => {
     const turn = (role: 'user' | 'assistant', text: string) =>
       ({ role, content: [{ type: 'text' as const, text }] });
-    const longPrompt: LanguageModelV1Prompt = [
+    const longPrompt: LanguageModelV4Prompt = [
       { role: 'system', content: 'You are helpful.' },
       turn('user', 'old q1'), turn('assistant', 'old a1'),
       turn('user', 'old q2'), turn('assistant', 'old a2'),
       turn('user', 'now'),
     ];
-    const render = (p: LanguageModelV1Prompt) => p.map((m) =>
+    const render = (p: LanguageModelV4Prompt) => p.map((m) =>
       m.role === 'system' ? `system:${m.content}`
         : `${m.role}:${(m.content as Array<{ text?: string }>).map((x) => x.text).join('')}`);
 
@@ -244,7 +244,7 @@ describe('injectShortTermIntoPrompt', () => {
     });
 
     it('not compacted: a prompt that is only the current message still gets the block', () => {
-      const only: LanguageModelV1Prompt = [turn('user', 'now')];
+      const only: LanguageModelV4Prompt = [turn('user', 'now')];
       const out = injectShortTermIntoPrompt(only, { formattedContext: 'ST!', available: true, raw: {} });
       expect(out[0]).toEqual({ role: 'system', content: '<synap_short_term_context>\nST!\n</synap_short_term_context>' });
     });

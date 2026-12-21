@@ -69,6 +69,7 @@ from .models.errors import (
     UrlNotFetchedError,
 )
 from .scoping import CustomerIdNotAcceptedError
+from .webhooks import verify_webhook_signature
 from .scope_ladder import ScopeAddress, ScopeLadder, ScopeLadderError, ScopeLevel
 from .data import DeleteDataResult
 from .memories.models import (
@@ -203,4 +204,7 @@ __all__ = [
     "FilePart",
     "OBJECTIVES",
     "Objective",
+
+    # Webhooks
+    "verify_webhook_signature",
 ]

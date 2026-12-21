@@ -1,0 +1,66 @@
+{
+	"name": "@maximem/n8n-nodes-synap",
+	"version": "0.1.0",
+	"description": "Maximem Synap nodes for n8n: add, search and delete long-term memory for AI agents, log conversations, upload documents, and trigger on new memories.",
+	"license": "MIT",
+	"homepage": "https://docs.maximem.ai/integrations/nocode/n8n",
+	"keywords": [
+		"n8n-community-node-package",
+		"n8n",
+		"synap",
+		"maximem",
+		"memory",
+		"ai-agent"
+	],
+	"author": {
+		"name": "Maximem",
+		"email": "support@maximem.ai"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/maximem-ai/maximem_synap_sdk.git",
+		"directory": "packages/integrations/synap-n8n"
+	},
+	"engines": {
+		"node": ">=20.15"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"build": "n8n-node build",
+		"build:watch": "tsc --watch",
+		"dev": "n8n-node dev",
+		"lint": "n8n-node lint",
+		"lint:fix": "n8n-node lint --fix",
+		"test": "vitest run",
+		"release": "n8n-node release",
+		"prepublishOnly": "n8n-node prerelease"
+	},
+	"files": [
+		"dist",
+		"!dist/tsconfig.tsbuildinfo"
+	],
+	"n8n": {
+		"n8nNodesApiVersion": 1,
+		"strict": true,
+		"credentials": [
+			"dist/credentials/SynapApi.credentials.js"
+		],
+		"nodes": [
+			"dist/nodes/Synap/Synap.node.js",
+			"dist/nodes/Synap/SynapTrigger.node.js"
+		]
+	},
+	"devDependencies": {
+		"@n8n/node-cli": "^1.6.3",
+		"eslint": "9.32.0",
+		"prettier": "3.6.2",
+		"release-it": "^21.1.0",
+		"typescript": "5.9.2",
+		"vitest": "^3.2.4"
+	},
+	"peerDependencies": {
+		"n8n-workflow": "*"
+	}
+}

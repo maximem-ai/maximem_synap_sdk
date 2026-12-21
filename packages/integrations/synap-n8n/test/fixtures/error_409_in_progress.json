@@ -1,0 +1,4 @@
+{
+  "error": "idempotency_key_in_progress",
+  "message": "A request with this Idempotency-Key is still being processed."
+}

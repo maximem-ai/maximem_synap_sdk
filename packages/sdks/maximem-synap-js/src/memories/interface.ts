@@ -580,6 +580,75 @@ export function buildForgetBody(options: ForgetOptions): Json {
   return body as Json;
 }
 
+/** Options for `memories.list`. Python: `MemoriesInterface.list`. */
+export interface ListMemoriesOptions {
+  user_id?: string | null;
+  userId?: string | null;
+  /** B2B only; refused on a B2C instance. */
+  customer_id?: string | null;
+  customerId?: string | null;
+  /** Only this memory type. Sent as `type`. */
+  memory_type?: string | null;
+  memoryType?: string | null;
+  /** Page size, 1 to 100 (server default 25). */
+  limit?: number | null;
+  /** Resume from a `next_cursor` you kept. */
+  cursor?: string | null;
+  /** Only memories created at or after this time: a Date or an RFC 3339 string. */
+  since?: string | Date | null;
+}
+
+/** One listed memory. `user_id` / `customer_id` are the external ids you sent. */
+export interface MemoryListItem {
+  id: string;
+  content: string;
+  memory_type: string;
+  category: string | null;
+  scope: 'user' | 'customer' | 'client' | string;
+  user_id: string | null;
+  customer_id: string | null;
+  confidence: number | null;
+  created_at: string;
+  source_document_id: string | null;
+}
+
+/** One page of `memories.list`. */
+export interface MemoryListPage {
+  items: MemoryListItem[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
+/**
+ * The query for `memories.list`, in contract order; only what was given.
+ * Python: `memories.interface.list_params`. Asserted against
+ * CONTRACT/conformance/memories_list.json, which is captured from Python.
+ */
+export function buildListQuery(options: ListMemoriesOptions = {}): Record<string, string> {
+  const o = options as unknown as Record<string, unknown>;
+  const query: Record<string, string> = {};
+  const userId = either<string | null>(o, 'user_id', 'userId');
+  const customerId = either<string | null>(o, 'customer_id', 'customerId');
+  const memoryType = either<string | null>(o, 'memory_type', 'memoryType');
+  if (userId !== undefined && userId !== null) query['user_id'] = userId;
+  if (customerId !== undefined && customerId !== null) query['customer_id'] = customerId;
+  if (memoryType !== undefined && memoryType !== null) query['type'] = memoryType;
+  const limit = options.limit;
+  if (limit !== undefined && limit !== null) {
+    if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new InvalidInputError('limit must be an integer from 1 to 100');
+    }
+    query['limit'] = String(limit);
+  }
+  const since = options.since;
+  if (since !== undefined && since !== null) {
+    if (since instanceof Date && !Number.isNaN(since.getTime())) query['since'] = since.toISOString();
+    else if (typeof since === 'string' && since) query['since'] = since;
+    else throw new InvalidInputError('since must be a datetime or an RFC 3339 string');
+  }
+  return query;
+}
+
 export interface MemoriesInterface {
   create(options: CreateMemoryOptions): Promise<CreateMemoryResult>;
   batch_create(options: BatchCreateOptions): Promise<BatchCreateResult>;
@@ -618,6 +687,22 @@ export interface MemoriesInterface {
   forget(options: ForgetOptions): Promise<ForgetResult>;
   status(ingestionId: string): Promise<Json>;
   wait_for_completion(ingestionId: string, options?: WaitOptions): Promise<Json>;
+  /**
+   * Extracted memories, newest first, as an async iterator over pages. Each
+   * page is `{ items, next_cursor, has_more }`; iteration follows
+   * `next_cursor` until `has_more` is false (stop early with `break`). Only
+   * current memories are listed. Delivery is at-least-once (`since` reaches
+   * back by the server's overlap window), so dedupe by `id` when polling.
+   * A bad `limit` or `since` throws `InvalidInputError` here, before
+   * iteration starts.
+   *
+   * ```ts
+   * for await (const page of client.memories.list({ user_id: 'telegram:12345' })) {
+   *   for (const memory of page.items) { ... }
+   * }
+   * ```
+   */
+  list(options?: ListMemoriesOptions): AsyncIterableIterator<MemoryListPage>;
 }
 
 /**
@@ -986,6 +1071,25 @@ export function createMemoriesInterface(
       return result;
     },
 
+    list(options = {}) {
+      const query = buildListQuery(options);
+      const o = options as unknown as Record<string, unknown>;
+      const customerId = o['customer_id'] ?? o['customerId'];
+      const first = options.cursor ?? null;
+      return (async function* pages(): AsyncGenerator<MemoryListPage> {
+        await transport.checkCustomerId(customerId, 'memories.list');
+        let cursor: string | null = first;
+        for (;;) {
+          const q: Record<string, string> = { ...query };
+          if (cursor) q['cursor'] = cursor;
+          const page = await transport.request<MemoryListPage>('memories_list', { query: q });
+          yield page;
+          cursor = page?.next_cursor ?? null;
+          if (!page?.has_more || !cursor) return;
+        }
+      })();
+    },
+
     async status(ingestionId) {
       if (!ingestionId) throw new InvalidInputError('ingestion_id is required');
       return transport.request<Json>('memories_status', {
@@ -1000,18 +1104,24 @@ export function createMemoriesInterface(
       const pollMs =
         (options.poll_interval_seconds ?? options.pollIntervalSeconds ?? 2) * 1000;
 
+      // Back off: the caller's interval first, then about 1.5x with jitter, up
+      // to 10s. Never shorter than the caller's interval, never past the deadline.
       const deadline = Date.now() + timeoutMs;
+      const longestMs = Math.max(10_000, pollMs);
+      let nominalMs = pollMs;
+      let waitMs = pollMs;
       let last: Json = {};
       for (;;) {
         last = await this.status(ingestionId);
         const status = String(last['status'] ?? '').toLowerCase();
         if (TERMINAL_STATUSES.has(status)) return last;
         if (Date.now() >= deadline) {
-          // Python returns the last status rather than raising, so a caller
-          // that only checks `.status` behaves identically in both SDKs.
+          // Returns the last status here; Python raises TimeoutError instead.
           return last;
         }
-        await sleep(Math.min(pollMs, Math.max(0, deadline - Date.now())), options.signal);
+        await sleep(Math.min(waitMs, Math.max(0, deadline - Date.now())), options.signal);
+        nominalMs = Math.min(nominalMs * 1.5, longestMs);
+        waitMs = Math.min(longestMs, Math.max(pollMs, nominalMs * (0.8 + Math.random() * 0.4)));
       }
     },
   };
@@ -1020,6 +1130,11 @@ export function createMemoriesInterface(
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   if (ms <= 0) return Promise.resolve();
   return new Promise((resolve, reject) => {
+    // An abort that landed during the request fires no event any more.
+    if (signal?.aborted) {
+      reject(signal.reason ?? new Error('Aborted'));
+      return;
+    }
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);
       resolve();

@@ -1,0 +1,17 @@
+name: maximem-synap
+version: 0.1.1
+description: "Maximem Synap memory provider: per-user long-term memory for agents you build that serve many people (one memory per gateway user, optional company/customer scoping). Each saved turn uses Synap credits; set auto_save: false to save only through the synap_remember tool. Conversation text and recall queries are sent to Synap Cloud (synap-cloud-prod.maximem.ai)."
+author: Maximem
+license: Apache-2.0
+homepage: https://docs.maximem.ai
+kind: exclusive
+requires_hermes: ">=1.0.4"
+requires_env:
+  - SYNAP_API_KEY
+optional_env:
+  - SYNAP_USER_ID
+  - SYNAP_CUSTOMER_ID
+provides_tools:
+  - synap_search
+  - synap_remember
+provides_hooks: []

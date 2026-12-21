@@ -12,11 +12,11 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, PlainTextResponse
 
-from . import __version__, tools
+from . import __version__, oauth, tools
 from .config import settings
-from .context import set_token
+from .context import CUSTOMER_ID_HEADER, USER_ID_HEADER, set_pinned_identity, set_token
 
 logging.basicConfig(level=settings.log_level.upper())
 logger = logging.getLogger("synap-mcp")
@@ -58,8 +58,33 @@ if settings.knowledge_query:
 if settings.docs_navigation:
     tools.register_navigation(mcp)
 
+
+# Sign-in (SYNAP_MCP_OAUTH_ENABLED, see oauth.py): tools/list leaves out the tools a
+# signed-in token's scopes don't cover. A synap_ key, or the flag off, sees them all.
+_list_all_tools = mcp.list_tools
+
+
+async def _list_tools_for_token():
+    tools_ = await _list_all_tools()
+    try:
+        auth = mcp.get_context().request_context.request.headers.get("authorization")
+    except Exception:  # no HTTP request in scope (direct calls, tests)
+        return tools_
+    allowed = await oauth.scopes_for_authorization(auth)
+    if allowed is None:
+        return tools_
+    return [t for t in tools_ if oauth.scope_for_tool(t.name) in allowed]
+
+
+mcp._mcp_server.list_tools()(_list_tools_for_token)
+
 # Streamable HTTP Starlette app; the MCP endpoint is mounted at /mcp.
 app = mcp.streamable_http_app()
+
+# Innermost of the three middlewares: it runs after CORS (so a browser preflight is
+# answered first) and, for a request it lets through, before the token is captured.
+# A no-op while SYNAP_MCP_OAUTH_ENABLED is off.
+app.add_middleware(oauth.OAuthGate)
 
 
 class BearerCaptureMiddleware(BaseHTTPMiddleware):
@@ -73,6 +98,14 @@ class BearerCaptureMiddleware(BaseHTTPMiddleware):
         auth = request.headers.get("authorization", "")
         token = auth[7:].strip() if auth[:7].lower() == "bearer " else None
         set_token(token)
+        # An absent header stays None; a present but empty one stays "" so the tool
+        # can refuse it instead of letting the model's id win.
+        user_header = request.headers.get(USER_ID_HEADER)
+        customer_header = request.headers.get(CUSTOMER_ID_HEADER)
+        set_pinned_identity(
+            None if user_header is None else user_header.strip(),
+            None if customer_header is None else customer_header.strip(),
+        )
         return await call_next(request)
 
 
@@ -97,6 +130,26 @@ async def _health(_request: Request) -> JSONResponse:
 
 
 app.add_route("/health", _health, methods=["GET"])
+
+
+async def _protected_resource_metadata(_request: Request):
+    """RFC 9728 metadata, at the path-inserted and root locations clients try.
+
+    Plain Starlette routes, outside the /mcp transport, so the DNS-rebinding check
+    (which guards only the MCP endpoint) and the OAuth gate never apply: discovery
+    must work before a client holds any token. 404 while sign-in is off, exactly as
+    before the route existed.
+    """
+    if not oauth.enabled():
+        return PlainTextResponse("Not Found", status_code=404)
+    return JSONResponse(
+        oauth.protected_resource_metadata(),
+        headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=300"},
+    )
+
+
+app.add_route("/.well-known/oauth-protected-resource/mcp", _protected_resource_metadata, methods=["GET"])
+app.add_route("/.well-known/oauth-protected-resource", _protected_resource_metadata, methods=["GET"])
 
 
 if __name__ == "__main__":

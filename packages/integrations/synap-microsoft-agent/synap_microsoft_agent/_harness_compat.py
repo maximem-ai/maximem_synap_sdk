@@ -29,15 +29,39 @@ _MESSAGE = (
 )
 
 
-def require_harness() -> None:
-    """Raise ``ImportError`` with an actionable message if the harness is absent."""
-    try:
-        import agent_framework  # noqa: F401
+_REMOVED_MESSAGE = (
+    "agent-framework {version} no longer has {names}: Microsoft deprecated the "
+    "topic-memory harness (MemoryStore, MemoryContextProvider) and removed it "
+    "after 31 Dec 2026. Use SynapAgentFileStore with MAF's FileMemoryProvider "
+    "instead, or pin agent-framework to a release that still has {names}."
+)
 
-        getattr(agent_framework, "MemoryStore")
-        getattr(agent_framework, "AgentFileStore")
-    except (ImportError, AttributeError) as exc:
+DEFAULT_NAMES = ("AgentFileStore",)
+
+
+def require_harness(*names: str) -> None:
+    """Raise ``ImportError`` with an actionable message if a harness name is absent.
+
+    Each module checks only the names it imports, so the removal of the
+    deprecated topic-memory classes (``MemoryStore``, ``MemoryContextProvider``)
+    doesn't break ``SynapAgentFileStore``, which needs only ``AgentFileStore``.
+    """
+    wanted = names or DEFAULT_NAMES
+    try:
+        import agent_framework
+    except ImportError as exc:
         raise ImportError(_MESSAGE) from exc
+
+    missing = [name for name in wanted if not hasattr(agent_framework, name)]
+    if not missing:
+        return
+    if hasattr(agent_framework, "AgentFileStore"):
+        # The harness is present, so these names were removed, not "not yet added".
+        version = getattr(agent_framework, "__version__", "this release of")
+        raise ImportError(
+            _REMOVED_MESSAGE.format(version=version, names=", ".join(missing))
+        )
+    raise ImportError(_MESSAGE)
 
 
 __all__ = ["require_harness", "MINIMUM_HARNESS_VERSION"]

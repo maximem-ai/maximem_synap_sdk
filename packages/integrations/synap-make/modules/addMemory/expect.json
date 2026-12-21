@@ -1,0 +1,51 @@
+[
+    {
+        "name": "document",
+        "type": "text",
+        "label": "Text",
+        "required": true,
+        "multiline": true,
+        "help": "The text Synap should learn from, for example a note, an email or a chat transcript. Synap extracts the facts and preferences in it."
+    },
+    {
+        "name": "user_id",
+        "type": "text",
+        "label": "User ID",
+        "required": true,
+        "help": "Your own stable ID for the end user, for example the contact ID from your CRM. Use the same ID every time for the same person. Use test IDs such as `test-user-1` while you build the scenario."
+    },
+    "rpc://customerIdField",
+    {
+        "name": "conversation_id",
+        "type": "text",
+        "label": "Conversation ID",
+        "required": false,
+        "help": "Your own ID for the conversation this text belongs to. Leave blank if it isn't part of a conversation."
+    },
+    {
+        "name": "document_type",
+        "type": "text",
+        "label": "Document type",
+        "required": false,
+        "help": "The kind of text, for example `ai-chat-conversation` or `email`. Leave blank for `ai-chat-conversation`."
+    },
+    {
+        "name": "metadata",
+        "type": "array",
+        "label": "Metadata",
+        "required": false,
+        "help": "Extra key and value pairs to store with the text, for example `source` and `crm`.",
+        "spec": [
+            {
+                "name": "key",
+                "type": "text",
+                "label": "Key"
+            },
+            {
+                "name": "value",
+                "type": "text",
+                "label": "Value"
+            }
+        ]
+    }
+]

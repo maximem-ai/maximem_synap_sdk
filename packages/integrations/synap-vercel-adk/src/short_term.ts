@@ -22,7 +22,7 @@
  * this PR.
  */
 
-import type { LanguageModelV1Message, LanguageModelV1Prompt } from '@ai-sdk/provider';
+import type { LanguageModelV4Message, LanguageModelV4Prompt } from '@ai-sdk/provider';
 import type { Credentials } from './types.js';
 import { newCorrelationId } from './util/correlation.js';
 import { compactedHistoryFromResponse, spliceHistory } from './history.js';
@@ -173,10 +173,10 @@ export interface InjectShortTermOptions extends BuildShortTermSystemBlockOptions
  * No-op when `response` has no content.
  */
 export function injectShortTermIntoPrompt(
-  prompt: LanguageModelV1Prompt,
+  prompt: LanguageModelV4Prompt,
   response: SynapShortTermResponse,
   opts: InjectShortTermOptions = {},
-): LanguageModelV1Prompt {
+): LanguageModelV4Prompt {
   const history = compactedHistoryFromResponse(response.raw);
   if (history) return spliceHistory(prompt, history);
 
@@ -192,11 +192,11 @@ export function injectShortTermIntoPrompt(
 
   const hasSystem = prompt.some(m => m.role === 'system');
   if (hasSystem) {
-    return prompt.map((m): LanguageModelV1Message => {
+    return prompt.map((m): LanguageModelV4Message => {
       if (m.role !== 'system') return m;
       return { role: 'system', content: `${block}\n\n${m.content}` };
     });
   }
-  const systemMsg: LanguageModelV1Message = { role: 'system', content: block };
+  const systemMsg: LanguageModelV4Message = { role: 'system', content: block };
   return [systemMsg, ...prompt];
 }
