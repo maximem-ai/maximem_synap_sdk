@@ -1,0 +1,43 @@
+{
+    "baseUrl": "https://api.maximem.ai",
+    "headers": {
+        "authorization": "Bearer {{connection.apiKey}}"
+    },
+    "response": {
+        "error": {
+            "400": {
+                "message": "{{errorMessage(statusCode, body)}}",
+                "type": "{{errorType(statusCode, body)}}"
+            },
+            "401": {
+                "message": "{{errorMessage(statusCode, body)}}",
+                "type": "{{errorType(statusCode, body)}}"
+            },
+            "402": {
+                "message": "{{errorMessage(statusCode, body)}}",
+                "type": "{{errorType(statusCode, body)}}"
+            },
+            "403": {
+                "message": "{{errorMessage(statusCode, body)}}",
+                "type": "{{errorType(statusCode, body)}}"
+            },
+            "409": {
+                "message": "{{errorMessage(statusCode, body)}}",
+                "type": "{{errorType(statusCode, body)}}"
+            },
+            "422": {
+                "message": "{{errorMessage(statusCode, body)}}",
+                "type": "{{errorType(statusCode, body)}}"
+            },
+            "429": {
+                "message": "{{errorMessage(statusCode, body)}}"
+            },
+            "message": "{{errorMessage(statusCode, body)}}"
+        }
+    },
+    "log": {
+        "sanitize": [
+            "request.headers.authorization"
+        ]
+    }
+}

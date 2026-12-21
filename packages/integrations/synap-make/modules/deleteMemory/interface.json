@@ -1,0 +1,45 @@
+[
+    {
+        "name": "memory_id",
+        "type": "text",
+        "label": "Memory ID"
+    },
+    {
+        "name": "status",
+        "type": "text",
+        "label": "Status"
+    },
+    {
+        "name": "deleted_at",
+        "type": "date",
+        "label": "Deleted at"
+    },
+    {
+        "name": "permanent",
+        "type": "boolean",
+        "label": "Permanent"
+    },
+    {
+        "name": "purge_after",
+        "type": "date",
+        "label": "Purge after"
+    },
+    {
+        "name": "fully_removed",
+        "type": "boolean",
+        "label": "Fully removed"
+    },
+    {
+        "name": "source_text_kept",
+        "type": "boolean",
+        "label": "Source text kept"
+    },
+    {
+        "name": "still_present_in",
+        "type": "array",
+        "label": "Still present in",
+        "spec": {
+            "type": "text"
+        }
+    }
+]

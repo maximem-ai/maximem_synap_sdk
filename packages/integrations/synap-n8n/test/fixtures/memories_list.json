@@ -1,0 +1,42 @@
+{
+  "items": [
+    {
+      "id": "mem_003",
+      "content": "Prefers morning meetings",
+      "memory_type": "preference",
+      "category": "scheduling",
+      "confidence": 0.92,
+      "user_id": "nocode-user-1",
+      "customer_id": null,
+      "scope": "user",
+      "created_at": "2026-12-15T10:02:00Z",
+      "source_document_id": "doc_1"
+    },
+    {
+      "id": "mem_002",
+      "content": "Works at Acme as a product manager",
+      "memory_type": "fact",
+      "category": "work",
+      "confidence": 0.88,
+      "user_id": "nocode-user-1",
+      "customer_id": null,
+      "scope": "user",
+      "created_at": "2026-12-15T10:01:00Z",
+      "source_document_id": "doc_1"
+    },
+    {
+      "id": "mem_001",
+      "content": "Lives in Pune",
+      "memory_type": "fact",
+      "category": "location",
+      "confidence": 0.81,
+      "user_id": "nocode-user-1",
+      "customer_id": null,
+      "scope": "user",
+      "created_at": "2026-12-15T10:00:00Z",
+      "source_document_id": "doc_1"
+    }
+  ],
+  "next_cursor": null,
+  "has_more": false
+}

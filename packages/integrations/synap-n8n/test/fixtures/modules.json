@@ -1,0 +1,196 @@
+{
+  "_doc": "The one module catalog every no-code app implements (PHASE2_SPEC.md section 3.1). check_nocode_ops.py checks this file and each app's nocode-ops.json against synap/sdk/CONTRACT/public-api/openapi.json.",
+  "listing_name": "Maximem Synap",
+  "base_url": "https://api.maximem.ai",
+  "staging_base_url": "https://api-staging.maximem.ai",
+  "connection_test": {
+    "operationId": "whoami",
+    "method": "GET",
+    "path": "/v1/me"
+  },
+  "modules": [
+    {
+      "key": "new_memory",
+      "label": "New Memory",
+      "kind": "trigger",
+      "operationId": "memories_list",
+      "method": "GET",
+      "path": "/v1/memories",
+      "fields": {
+        "user_id": "optional",
+        "customer_id": "optional",
+        "type": "optional",
+        "limit": "fixed:50"
+      },
+      "billing": "none",
+      "notes": "Newest first, items carry `id`. Never send `since`: the platform dedupes by id."
+    },
+    {
+      "key": "add_memory",
+      "label": "Add Memory",
+      "kind": "action",
+      "operationId": "memories_create",
+      "method": "POST",
+      "path": "/v1/memories",
+      "fields": {
+        "document": "required",
+        "user_id": "required",
+        "customer_id": "optional",
+        "conversation_id": "optional",
+        "document_type": "optional",
+        "metadata": "optional"
+      },
+      "idempotency": true,
+      "billing": "charged"
+    },
+    {
+      "key": "log_message",
+      "label": "Log Conversation Message",
+      "kind": "action",
+      "operationId": "conversations_messages",
+      "method": "POST",
+      "path": "/v1/conversations/messages",
+      "fields": {
+        "conversation_id": "required",
+        "role": "required",
+        "content": "required",
+        "user_id": "required",
+        "customer_id": "optional",
+        "session_id": "optional",
+        "timestamp": "optional"
+      },
+      "idempotency": true,
+      "billing": "charged",
+      "notes": "Idempotency-Key only when timestamp is set; content part is role|timestamp|content (README rule 5)."
+    },
+    {
+      "key": "upload_document",
+      "label": "Upload Document",
+      "kind": "action",
+      "operationId": "memories_upload",
+      "method": "POST",
+      "path": "/v1/memories/upload",
+      "content_type": "multipart/form-data",
+      "fields": {
+        "file": "required",
+        "user_id": "required",
+        "relationship_type": "derived",
+        "customer_id": "optional",
+        "document_type": "optional"
+      },
+      "idempotency": true,
+      "billing": "charged",
+      "notes": "relationship_type is 'b2b' when customer_id is set, else 'b2c' (the server only validates it)."
+    },
+    {
+      "key": "search_memory",
+      "label": "Search Memory",
+      "kind": "search",
+      "operationId": "context_fetch_user",
+      "alt_operationId": "context_fetch_customer",
+      "method": "POST",
+      "path": "/v1/context/user/fetch",
+      "fields": {
+        "search_query": "required",
+        "user_id": "required",
+        "customer_id": "optional",
+        "max_results": "optional",
+        "response_shape": "fixed:ranked"
+      },
+      "billing": "charged",
+      "notes": "Calls /v1/context/customer/fetch only when the user picks 'whole company' on a B2B account. Adds context_text and count."
+    },
+    {
+      "key": "get_memory",
+      "label": "Get Memory",
+      "kind": "search",
+      "operationId": "memories_get",
+      "method": "GET",
+      "path": "/v1/memories/{memory_id}",
+      "fields": {
+        "memory_id": "required"
+      },
+      "billing": "none"
+    },
+    {
+      "key": "delete_memory",
+      "label": "Delete Memory",
+      "kind": "action",
+      "operationId": "memories_delete",
+      "method": "DELETE",
+      "path": "/v1/memories/{memory_id}",
+      "fields": {
+        "memory_id": "required"
+      },
+      "billing": "none"
+    },
+    {
+      "key": "delete_user_data",
+      "label": "Delete User's Data",
+      "kind": "action",
+      "operationId": "data_delete",
+      "method": "POST",
+      "path": "/v1/data/delete",
+      "fields": {
+        "scope": "fixed:user",
+        "user_id": "required",
+        "customer_id": "optional",
+        "confirm": "required"
+      },
+      "billing": "none",
+      "notes": "The server requires confirm == user_id; the app asks the user to type the id again and passes it through. Repeat the call while the response has continue: true (max 10). Soft delete: restorable until purge_after."
+    },
+    {
+      "key": "api_request",
+      "label": "API Request",
+      "kind": "universal",
+      "operationId": "*",
+      "method": "*",
+      "path": "/v1/*",
+      "billing": "depends"
+    }
+  ],
+  "errors": {
+    "401": {
+      "message": "Your Synap API key is invalid or revoked. Reconnect your Maximem Synap account.",
+      "behaviour": "reauth"
+    },
+    "402": {
+      "message": "Your Synap account is out of credits. Top up at https://synap.maximem.ai.",
+      "behaviour": "halt"
+    },
+    "403": {
+      "message": "This API key isn't allowed to do that. Create a key with the needed access in the Synap dashboard.",
+      "behaviour": "halt"
+    },
+    "400:customer_id_not_accepted_on_b2c": {
+      "message": "This is an individual-user account: leave Customer ID blank.",
+      "behaviour": "halt"
+    },
+    "400|422 message contains 'customer_id is required'": {
+      "message": "This is a company account: fill in Customer ID.",
+      "behaviour": "halt"
+    },
+    "400:confirm_mismatch": {
+      "message": "The confirmation must match the User ID exactly. Nothing was deleted.",
+      "behaviour": "halt"
+    },
+    "409:idempotency_key_in_progress": {
+      "message": "The same request is still being processed.",
+      "behaviour": "retry"
+    },
+    "409:idempotency_key_reused": {
+      "message": "The same request key was used with different data.",
+      "behaviour": "halt"
+    },
+    "429": {
+      "message": "Synap rate limit reached.",
+      "behaviour": "throttle"
+    },
+    "5xx": {
+      "message": "<the API's message>",
+      "behaviour": "retry"
+    }
+  },
+  "idempotency_key": "sha256 hex of: app|module|user_id|customer_id|conversation_id|content (file hash for uploads), joined with '|', empty string for missing parts"
+}

@@ -1,6 +1,6 @@
 import type { Credentials, FetchedContext, SynapModelOptions, RawContextItem, RawConversationContext } from '../types.js';
 import { rawItemToContextItem } from '../transform/messages.js';
-import { SDK_VERSION } from '../version.js';
+import { USER_AGENT } from '../version.js';
 import { newCorrelationId } from '../util/correlation.js';
 import { scopeField } from '../util/scope.js';
 import { ensureIdsMatchPath } from '../scope-guard.js';
@@ -12,6 +12,11 @@ interface FetchContextParams {
   modelOptions: SynapModelOptions;
   searchQuery: string[];
   baseUrl?: string;
+  /** Aborts the request (the middleware's recall timeout). */
+  signal?: AbortSignal;
+  /** `fast` (default, for auto-recall) or `accurate` (the search tool). */
+  mode?: 'fast' | 'accurate';
+  fetchImpl?: typeof fetch;
 }
 
 // ─── HTTP context fetch — mirrors Python SDK HTTP transport ───────────────────
@@ -28,15 +33,16 @@ export async function fetchContext(params: FetchContextParams): Promise<FetchedC
   });
 
   // Determine which scope endpoint to hit
-  const { endpoint, body } = buildRequest(modelOptions, searchQuery);
+  const { endpoint, body } = buildRequest(modelOptions, searchQuery, params.mode ?? 'fast');
   const url = `${baseUrl}${endpoint}`;
 
   const correlationId = newCorrelationId();
 
-  const res = await fetch(url, {
+  const res = await (params.fetchImpl ?? fetch)(url, {
     method: 'POST',
     headers: buildHeaders(credentials, correlationId),
     body: JSON.stringify(body),
+    ...(params.signal ? { signal: params.signal } : {}),
   });
 
   if (!res.ok) {
@@ -48,7 +54,7 @@ export async function fetchContext(params: FetchContextParams): Promise<FetchedC
   return parseContextResponse(data, correlationId);
 }
 
-function buildRequest(opts: SynapModelOptions, searchQuery: string[]): {
+function buildRequest(opts: SynapModelOptions, searchQuery: string[], mode: string): {
   endpoint: string;
   body: Record<string, unknown>;
 } {
@@ -56,7 +62,7 @@ function buildRequest(opts: SynapModelOptions, searchQuery: string[]): {
     search_query: searchQuery,
     max_results: opts.maxContextResults ?? 10,
     types: opts.contextTypes ?? ['all'],
-    mode: 'fast',
+    mode,
     // On all four scopes, only when set (and non-empty).
     ...scopeField(opts.scopePath),
   };
@@ -93,7 +99,7 @@ function buildHeaders(creds: Credentials, correlationId: string): Record<string,
     'X-Instance-ID': creds.instance_id,
     'X-Correlation-ID': correlationId,
     'Content-Type': 'application/json',
-    'User-Agent': `@maximem/synap-vercel-adk/${SDK_VERSION}`,
+    'User-Agent': USER_AGENT,
   };
 }
 

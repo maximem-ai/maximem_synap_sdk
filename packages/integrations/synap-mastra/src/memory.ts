@@ -383,6 +383,31 @@ export class SynapMemory extends MastraMemory {
     return thread;
   }
 
+  // Abstract on MastraMemory in newer @mastra/core releases (1.89 has it).
+  async updateThread({
+    id,
+    title,
+    metadata,
+  }: {
+    id: string;
+    title?: string;
+    metadata?: Record<string, unknown>;
+    memoryConfig?: MemoryConfigInternal;
+  }): Promise<StorageThreadType> {
+    const thread = this.threads.get(id);
+    if (!thread) {
+      throw new Error(`SynapMemory.updateThread: thread ${id} not found`);
+    }
+    const updated: StorageThreadType = {
+      ...thread,
+      title: title ?? thread.title,
+      metadata: metadata ?? thread.metadata,
+      updatedAt: new Date(),
+    };
+    this.threads.set(id, updated);
+    return updated;
+  }
+
   async deleteThread(threadId: string): Promise<void> {
     this.threads.delete(threadId);
   }

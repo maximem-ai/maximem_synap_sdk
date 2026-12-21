@@ -1,0 +1,17 @@
+{
+    "url": "/v1/me",
+    "method": "GET",
+    "response": {
+        "iterate": {
+            "container": "{{split('customer_id', ',')}}",
+            "condition": "{{body.user_context_isolation != 'equals_customer'}}"
+        },
+        "output": {
+            "name": "{{item}}",
+            "type": "text",
+            "label": "Customer ID",
+            "required": false,
+            "help": "Required for company accounts. Leave blank on individual-user accounts. This field is hidden when the connected Synap account serves individual users."
+        }
+    }
+}

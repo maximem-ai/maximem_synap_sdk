@@ -1,0 +1,21 @@
+{
+    "url": "/v1/data/delete",
+    "method": "POST",
+    "body": {
+        "scope": "user",
+        "user_id": "{{parameters.user_id}}",
+        "customer_id": "{{parameters.customer_id}}",
+        "confirm": "{{parameters.confirm}}"
+    },
+    "response": {
+        "temp": {
+            "continue": "{{body.continue}}"
+        },
+        "output": "{{body}}"
+    },
+    "repeat": {
+        "condition": "{{temp.continue}}",
+        "delay": 1000,
+        "limit": 10
+    }
+}

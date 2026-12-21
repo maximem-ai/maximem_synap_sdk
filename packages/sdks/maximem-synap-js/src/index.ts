@@ -10,6 +10,9 @@ export {
 } from './client.js';
 export { SDK_VERSION } from './version.js';
 export { ScopeLadder, ScopeAddress, type ScopeLevel } from './scope-ladder.js';
+export {
+  verifyWebhookSignature, type VerifyWebhookSignatureOptions, type WebhookHeaders,
+} from './webhooks.js';
 
 export * from './errors.js';
 
@@ -30,6 +33,7 @@ export {
   FORGET_MODES, type ForgetOptions, type ForgetResult, type ForgetCandidate,
   type ForgetMode, type ForgetStatus, type CreateDocument, type DeleteMemoryResult, type DeleteMemoryOptions,
   DOCUMENT_FORMATS, MAX_BATCH_ITEMS, MAX_BATCH_BYTES, type DocumentFormat,
+  type ListMemoriesOptions, type MemoryListItem, type MemoryListPage,
 } from './memories/interface.js';
 export {
   type DocumentsInterface, type DocumentAddress, type ListDocumentsOptions,

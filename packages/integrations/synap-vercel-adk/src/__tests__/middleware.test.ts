@@ -1,14 +1,15 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createSynapMiddleware } from '../middleware.js';
 import { AnticipationCache } from '../context/anticipation-cache.js';
-import type { LanguageModelV1Prompt } from '@ai-sdk/provider';
+import type { LanguageModelV4Prompt } from '@ai-sdk/provider';
 import type { Credentials } from '../types.js';
+import { genResult } from './helpers/v4.js';
 
 const creds: Credentials = { api_key: 'sk-test', client_id: '', instance_id: '' };
 const cache = new AnticipationCache();
 const baseOpts = { credentials: creds, anticipationCache: cache, grpcClient: null };
 
-const userPrompt: LanguageModelV1Prompt = [
+const userPrompt: LanguageModelV4Prompt = [
   { role: 'user', content: [{ type: 'text', text: 'hello' }] },
 ];
 
@@ -89,7 +90,7 @@ describe('createSynapMiddleware', () => {
     const params = { prompt: userPrompt } as any;
     await mw.transformParams!({ params, type: 'generate' } as any);
 
-    const doGenerate = vi.fn().mockResolvedValue({ text: 'hi', finishReason: 'stop', usage: {}, rawCall: { rawPrompt: '', rawSettings: {} } });
+    const doGenerate = vi.fn().mockResolvedValue(genResult('hi'));
     await expect(mw.wrapGenerate!({ doGenerate, params } as any)).resolves.toBeDefined();
 
     warnSpy.mockRestore();

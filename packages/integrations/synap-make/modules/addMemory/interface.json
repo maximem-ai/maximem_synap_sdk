@@ -1,0 +1,27 @@
+[
+    {
+        "name": "ingestion_id",
+        "type": "text",
+        "label": "Ingestion ID"
+    },
+    {
+        "name": "document_id",
+        "type": "text",
+        "label": "Document ID"
+    },
+    {
+        "name": "status",
+        "type": "text",
+        "label": "Status"
+    },
+    {
+        "name": "queued_at",
+        "type": "date",
+        "label": "Queued at"
+    },
+    {
+        "name": "document_type",
+        "type": "text",
+        "label": "Document type"
+    }
+]

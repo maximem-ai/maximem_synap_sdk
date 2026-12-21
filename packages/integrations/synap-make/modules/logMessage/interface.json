@@ -1,0 +1,27 @@
+[
+    {
+        "name": "message_id",
+        "type": "text",
+        "label": "Message ID"
+    },
+    {
+        "name": "conversation_id",
+        "type": "text",
+        "label": "Conversation ID"
+    },
+    {
+        "name": "session_id",
+        "type": "text",
+        "label": "Session ID"
+    },
+    {
+        "name": "recorded_at",
+        "type": "date",
+        "label": "Recorded at"
+    },
+    {
+        "name": "conversation_message_count",
+        "type": "uinteger",
+        "label": "Conversation message count"
+    }
+]

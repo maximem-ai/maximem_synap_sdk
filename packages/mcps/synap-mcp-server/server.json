@@ -17,8 +17,8 @@
       "headers": [
         {
           "name": "Authorization",
-          "description": "Bearer token for your Synap API key (Bearer <Synap API key>).",
-          "isRequired": true,
+          "description": "Optional. Leave it out to sign in with your Synap account in the browser (OAuth); or send Bearer <Synap API key> to use an API key.",
+          "isRequired": false,
           "isSecret": true
         }
       ]

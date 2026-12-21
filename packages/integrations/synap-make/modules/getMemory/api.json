@@ -1,0 +1,7 @@
+{
+    "url": "/v1/memories/{{parameters.memory_id}}",
+    "method": "GET",
+    "response": {
+        "output": "{{body}}"
+    }
+}

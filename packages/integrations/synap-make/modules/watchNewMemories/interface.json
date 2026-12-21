@@ -1,0 +1,52 @@
+[
+    {
+        "name": "id",
+        "type": "text",
+        "label": "Memory ID"
+    },
+    {
+        "name": "content",
+        "type": "text",
+        "label": "Content"
+    },
+    {
+        "name": "memory_type",
+        "type": "text",
+        "label": "Memory type"
+    },
+    {
+        "name": "category",
+        "type": "text",
+        "label": "Category"
+    },
+    {
+        "name": "confidence",
+        "type": "number",
+        "label": "Confidence"
+    },
+    {
+        "name": "user_id",
+        "type": "text",
+        "label": "User ID"
+    },
+    {
+        "name": "customer_id",
+        "type": "text",
+        "label": "Customer ID"
+    },
+    {
+        "name": "scope",
+        "type": "text",
+        "label": "Scope"
+    },
+    {
+        "name": "created_at",
+        "type": "date",
+        "label": "Created at"
+    },
+    {
+        "name": "source_document_id",
+        "type": "text",
+        "label": "Source document ID"
+    }
+]

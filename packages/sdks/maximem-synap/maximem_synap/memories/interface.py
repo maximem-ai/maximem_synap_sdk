@@ -3,10 +3,11 @@
 import asyncio
 import json as _json
 import os
+import random
 import time
 import warnings
-from datetime import datetime
-from typing import IO, Any, Dict, List, Optional, Union
+from datetime import datetime, timezone
+from typing import IO, Any, AsyncIterator, Dict, List, Optional, Union
 from uuid import UUID
 
 from ..utils.correlation import generate_correlation_id
@@ -563,10 +564,14 @@ class MemoriesInterface:
         """
         Wait for an ingestion job to complete.
 
+        The wait between checks starts at ``poll_interval_seconds`` and grows by
+        about 1.5x, with jitter, up to 10 seconds. It is never shorter than
+        ``poll_interval_seconds`` and never runs past the timeout.
+
         Args:
             ingestion_id: The ingestion job ID
             timeout_seconds: Maximum time to wait
-            poll_interval_seconds: How often to poll
+            poll_interval_seconds: Wait before the second check
 
         Returns:
             Final MemoryStatusResponse
@@ -574,15 +579,22 @@ class MemoriesInterface:
         Raises:
             TimeoutError: If job doesn't complete in time
         """
-        start = time.time()
+        deadline = time.monotonic() + timeout_seconds
+        longest = max(10.0, poll_interval_seconds)
+        nominal = wait = poll_interval_seconds
 
-        while time.time() - start < timeout_seconds:
+        while True:
             status = await self.status(ingestion_id)
 
             if status.status in [IngestStatus.COMPLETED, IngestStatus.FAILED, IngestStatus.PARTIAL_SUCCESS]:
                 return status
 
-            await asyncio.sleep(poll_interval_seconds)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            await asyncio.sleep(min(wait, remaining))
+            nominal = min(nominal * 1.5, longest)
+            wait = min(longest, max(poll_interval_seconds, nominal * random.uniform(0.8, 1.2)))
 
         raise TimeoutError(f"Ingestion {ingestion_id} did not complete within {timeout_seconds}s")
 
@@ -1107,3 +1119,110 @@ class MemoriesInterface:
                 error_code=type(e).__name__,
             )
             raise
+
+    def list(
+        self,
+        *,
+        user_id: Optional[str] = None,
+        customer_id: Optional[str] = None,
+        memory_type: Optional[str] = None,
+        limit: Optional[int] = None,
+        cursor: Optional[str] = None,
+        since: Optional[Union[datetime, str]] = None,
+    ) -> AsyncIterator[Dict[str, Any]]:
+        """
+        Extracted memories, newest first, as an async iterator over pages.
+
+        Each page is the server's body: ``items`` (each with ``id``,
+        ``content``, ``memory_type``, ``category``, ``scope``, ``user_id``,
+        ``customer_id``, ``confidence``, ``created_at`` and
+        ``source_document_id``; the ids are the external ones you sent),
+        ``next_cursor`` and ``has_more``. Iteration follows ``next_cursor``
+        until ``has_more`` is false; stop early with ``break``.
+
+        Only current memories are listed: superseded, deprecated and deleted
+        ones are not. Delivery is at-least-once (``since`` reaches back by the
+        server's overlap window), so dedupe by ``id`` when polling.
+
+        Usage:
+            async for page in sdk.memories.list(user_id="telegram:12345"):
+                for memory in page["items"]:
+                    ...
+
+        Args:
+            user_id: External user id.
+            customer_id: External customer id. B2B only; refused on B2C.
+            memory_type: Only this memory type (sent as ``type``).
+            limit: Page size, 1 to 100 (server default 25).
+            cursor: Resume from a ``next_cursor`` you kept.
+            since: Only memories created at or after this time (a datetime,
+                naive meaning UTC, or an RFC 3339 string).
+
+        Raises:
+            InvalidInputError: a bad ``limit`` or ``since``, raised here,
+                before iteration starts.
+        """
+        self._sdk._check_customer_id(customer_id, where="memories.list")
+        self._sdk._ensure_initialized()
+        params = list_params(
+            user_id=user_id, customer_id=customer_id, memory_type=memory_type,
+            limit=limit, since=since,
+        )
+        return self._list_pages(params, cursor)
+
+    async def _list_pages(
+        self, params: Dict[str, str], cursor: Optional[str]
+    ) -> AsyncIterator[Dict[str, Any]]:
+        while True:
+            query = dict(params)
+            if cursor:
+                query["cursor"] = cursor
+            correlation_id = generate_correlation_id(self._sdk.instance_id)
+            auth_context = await self._sdk._get_auth_context(correlation_id)
+            page = await self._sdk._http_transport.get(
+                path="/api/v1/memories",
+                auth_context=auth_context,
+                params=query,
+                correlation_id=correlation_id,
+            )
+            yield page
+            cursor = (page or {}).get("next_cursor")
+            if not (page or {}).get("has_more") or not cursor:
+                return
+
+
+def list_params(
+    *,
+    user_id: Optional[str] = None,
+    customer_id: Optional[str] = None,
+    memory_type: Optional[str] = None,
+    limit: Optional[int] = None,
+    since: Optional[Union[datetime, str]] = None,
+) -> Dict[str, str]:
+    """The query for ``memories.list``, in contract order; only what was given.
+
+    The golden corpus ``CONTRACT/conformance/memories_list.json`` is captured
+    from this function and the JS SDK's ``buildListQuery`` asserts against it.
+    A datetime is sent in UTC with milliseconds and a ``Z``, the form JS's
+    ``Date.toISOString()`` produces, so both SDKs send the same bytes.
+    """
+    params: Dict[str, str] = {}
+    if user_id is not None:
+        params["user_id"] = user_id
+    if customer_id is not None:
+        params["customer_id"] = customer_id
+    if memory_type is not None:
+        params["type"] = memory_type
+    if limit is not None:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise InvalidInputError("limit must be an integer from 1 to 100")
+        params["limit"] = str(limit)
+    if since is not None:
+        if isinstance(since, datetime):
+            ts = since.replace(tzinfo=timezone.utc) if since.tzinfo is None else since.astimezone(timezone.utc)
+            params["since"] = ts.strftime("%Y-%m-%dT%H:%M:%S.") + f"{ts.microsecond // 1000:03d}Z"
+        elif isinstance(since, str) and since:
+            params["since"] = since
+        else:
+            raise InvalidInputError("since must be a datetime or an RFC 3339 string")
+    return params

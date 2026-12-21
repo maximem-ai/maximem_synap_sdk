@@ -20,7 +20,8 @@ RUN pip install --no-cache-dir \
     "pydantic>=2" \
     "httpx>=0.27" \
     "uvicorn>=0.30" \
-    "starlette>=0.37"
+    "starlette>=0.37" \
+    "pyjwt[crypto]>=2.8"
 
 COPY synap_mcp_server ./synap_mcp_server
 

@@ -16,10 +16,10 @@
  * history-search excerpts, which need the SDK's local store.
  */
 
-import type { LanguageModelV1Message, LanguageModelV1Prompt } from '@ai-sdk/provider';
+import type { LanguageModelV4Message, LanguageModelV4Prompt } from '@ai-sdk/provider';
 import type { Credentials } from './types.js';
 import { newCorrelationId } from './util/correlation.js';
-import { SDK_VERSION } from './version.js';
+import { USER_AGENT } from './version.js';
 
 const DEFAULT_BASE_URL = 'https://synap-cloud-prod.maximem.ai';
 const FETCH_TIMEOUT_MS = 10_000;
@@ -85,6 +85,8 @@ export interface FetchCompactedHistoryParams {
   conversationId: string;
   baseUrl?: string;
   fetchImpl?: typeof fetch;
+  /** Aborts the request (the middleware's recall timeout). */
+  signal?: AbortSignal;
 }
 
 /**
@@ -110,10 +112,9 @@ export async function fetchCompactedHistory(
           'X-Instance-ID': credentials.instance_id,
           'X-Correlation-ID': newCorrelationId(),
           'Accept': 'application/json',
-          'User-Agent': `@maximem/synap-vercel-adk/${SDK_VERSION}`,
+          'User-Agent': USER_AGENT,
         },
-        signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
-          ? AbortSignal.timeout(FETCH_TIMEOUT_MS) : undefined,
+        signal: withTimeout(params.signal, FETCH_TIMEOUT_MS),
       },
     );
     if (!res.ok) {
@@ -130,15 +131,23 @@ export async function fetchCompactedHistory(
   }
 }
 
+/** `signal` bounded by `ms`, using whatever the runtime offers. */
+export function withTimeout(signal: AbortSignal | undefined, ms: number): AbortSignal | undefined {
+  const hasTimeout = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal;
+  const timeout = hasTimeout ? AbortSignal.timeout(ms) : undefined;
+  if (!signal) return timeout;
+  if (!timeout) return signal;
+  return 'any' in AbortSignal ? AbortSignal.any([signal, timeout]) : signal;
+}
+
 // ─── Splice ───────────────────────────────────────────────────────────────────
 
 /** The text of a prompt message: its string content, or its text parts joined. */
-export function messageText(m: LanguageModelV1Message): string {
+export function messageText(m: LanguageModelV4Message): string {
   if (m.role === 'system') return m.content;
   if (m.role === 'tool') return '';
   return m.content
-    .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
-    .map((p) => p.text)
+    .map((p) => (p.type === 'text' ? p.text : ''))
     .join('');
 }
 
@@ -146,9 +155,9 @@ function norm(text: string): string {
   return text.split(/\s+/).filter(Boolean).join(' ');
 }
 
-function makeMessage(role: 'system' | 'user' | 'assistant', text: string): LanguageModelV1Message {
+function makeMessage(role: 'system' | 'user' | 'assistant', text: string): LanguageModelV4Message {
   if (role === 'system') return { role: 'system', content: text };
-  return { role, content: [{ type: 'text', text }] } as LanguageModelV1Message;
+  return { role, content: [{ type: 'text', text }] } as LanguageModelV4Message;
 }
 
 /**
@@ -167,9 +176,9 @@ function makeMessage(role: 'system' | 'user' | 'assistant', text: string): Langu
  * compaction covers them.
  */
 export function spliceHistory(
-  prompt: LanguageModelV1Prompt,
+  prompt: LanguageModelV4Prompt,
   history: CompactedHistory,
-): LanguageModelV1Prompt {
+): LanguageModelV4Prompt {
   let currentStart = prompt.length;
   for (let i = prompt.length - 1; i >= 0; i--) {
     if (prompt[i]!.role === 'user') { currentStart = i; break; }

@@ -1,0 +1,4 @@
+{
+  "error": "customer_id_not_accepted_on_b2c",
+  "message": "customer_id is not accepted on a B2C instance."
+}

@@ -1,4 +1,4 @@
-import type { LanguageModelV1Prompt, LanguageModelV1Message } from '@ai-sdk/provider';
+import type { LanguageModelV4Prompt, LanguageModelV4Message } from '@ai-sdk/provider';
 import type { ContextItem, FetchedContext, RawContextItem } from '../types.js';
 
 // ─── Raw proto item → typed ContextItem ──────────────────────────────────────
@@ -70,30 +70,30 @@ export function buildContextSystemBlock(ctx: FetchedContext, opts: ContextBlockO
 // ─── Inject context block into the prompt ─────────────────────────────────────
 
 export function injectContextIntoPrompt(
-  prompt: LanguageModelV1Prompt,
+  prompt: LanguageModelV4Prompt,
   ctx: FetchedContext,
   opts: ContextBlockOptions = {},
-): LanguageModelV1Prompt {
+): LanguageModelV4Prompt {
   const block = buildContextSystemBlock(ctx, opts);
   if (!block) return prompt;
 
   const hasSystem = prompt.some(m => m.role === 'system');
 
   if (hasSystem) {
-    return prompt.map((m): LanguageModelV1Message => {
+    return prompt.map((m): LanguageModelV4Message => {
       if (m.role !== 'system') return m;
-      // system content is a plain string in LanguageModelV1Message
+      // system content is a plain string in LanguageModelV4Message
       return { role: 'system', content: `${block}\n\n${m.content}` };
     });
   }
 
-  const systemMsg: LanguageModelV1Message = { role: 'system', content: block };
+  const systemMsg: LanguageModelV4Message = { role: 'system', content: block };
   return [systemMsg, ...prompt];
 }
 
 // ─── Extract a search query from the latest user message ─────────────────────
 
-export function extractSearchQuery(prompt: LanguageModelV1Prompt): string[] {
+export function extractSearchQuery(prompt: LanguageModelV4Prompt): string[] {
   const userMessages = prompt.filter(m => m.role === 'user');
   const last = userMessages[userMessages.length - 1];
   if (!last || last.role !== 'user') return [];
@@ -109,16 +109,15 @@ export function extractSearchQuery(prompt: LanguageModelV1Prompt): string[] {
 
 // ─── Convert prompt messages to plain text for memory writing ─────────────────
 
-export function promptToTranscript(prompt: LanguageModelV1Prompt): Array<{ role: string; content: string }> {
+export function promptToTranscript(prompt: LanguageModelV4Prompt): Array<{ role: string; content: string }> {
   return prompt
-    .filter((m): m is Extract<LanguageModelV1Message, { role: 'user' | 'assistant' }> =>
+    .filter((m): m is Extract<LanguageModelV4Message, { role: 'user' | 'assistant' }> =>
       m.role === 'user' || m.role === 'assistant'
     )
     .map(m => ({
       role: m.role,
       content: m.content
-        .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
-        .map(p => p.text)
+        .map(p => (p.type === 'text' ? p.text : ''))
         .join(''),
     }))
     .filter(m => m.content.length > 0);

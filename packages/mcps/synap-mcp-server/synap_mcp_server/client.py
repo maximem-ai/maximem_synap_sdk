@@ -3,6 +3,7 @@
 Operations wrapped:
   - create_memory  -> POST /api/v1/memories/create   (long-range, async/queued ingestion)
   - fetch_context  -> POST /v1/context/{scope}/fetch  (fast retrieval)
+  - list_memories  -> GET  /api/v1/memories           (extracted memories, newest first)
   - get_isolation  -> GET  /api/v1/auth/whoami        (which id shape this key expects)
 
 The Bearer token is read from the per-request ContextVar and forwarded verbatim; this
@@ -305,6 +306,33 @@ async def fetch_context(
         f"/v1/context/{scope}/fetch",
         json=body,
         timeout=settings.recall_timeout_s,
+    )
+
+
+async def list_memories(
+    *,
+    limit: int,
+    user_id: str | None = None,
+    customer_id: str | None = None,
+    memory_type: str | None = None,
+) -> dict:
+    """One page of extracted memories, newest first (``GET /api/v1/memories``).
+
+    Returns ``{items, next_cursor, has_more}``; each item carries the external
+    ``user_id`` / ``customer_id`` it belongs to. Only the params given are sent,
+    the same query the SDKs send (``CONTRACT/conformance/memories_list.json``).
+    """
+    await assert_customer_id_allowed(customer_id, where="GET /api/v1/memories")
+    params: dict = {}
+    if user_id:
+        params["user_id"] = user_id
+    if customer_id:
+        params["customer_id"] = customer_id
+    if memory_type:
+        params["type"] = memory_type
+    params["limit"] = str(max(1, min(100, int(limit))))
+    return await _request(
+        "GET", "/api/v1/memories", params=params, timeout=settings.recall_timeout_s,
     )
 
 

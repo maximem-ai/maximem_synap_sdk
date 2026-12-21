@@ -1,0 +1,10 @@
+[
+    {
+        "name": "apiKey",
+        "type": "password",
+        "label": "API key",
+        "help": "Your Synap API key. It starts with `synap_`. Create one in the Synap dashboard at [synap.maximem.ai](https://synap.maximem.ai) under **API keys**. For details, see the [Maximem Synap help page](https://docs.maximem.ai/integrations/nocode/make).",
+        "required": true,
+        "editable": true
+    }
+]

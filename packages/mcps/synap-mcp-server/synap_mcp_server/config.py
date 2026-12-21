@@ -43,6 +43,9 @@ class Settings:
     docs_navigation: bool = os.getenv("SYNAP_DOCS_NAVIGATION", "false").lower() in (
         "1", "true", "yes",
     )
+    # Sign-in (OAuth) settings are read in oauth.py on each call, not frozen here:
+    # SYNAP_MCP_OAUTH_ENABLED (default off), SYNAP_OAUTH_ISSUER, SYNAP_MCP_RESOURCE,
+    # SYNAP_OAUTH_JWKS_URL. See the README.
     log_level: str = os.getenv("LOG_LEVEL", "INFO")
     environment: str = os.getenv("ENVIRONMENT", "production")
     # Browser origins allowed to call the MCP endpoint directly (the dashboard's

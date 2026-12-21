@@ -1,0 +1,17 @@
+[
+    {
+        "name": "user_id",
+        "type": "text",
+        "label": "User ID",
+        "required": true,
+        "help": "The end user whose memories and data you want to delete."
+    },
+    "rpc://customerIdField",
+    {
+        "name": "confirm",
+        "type": "text",
+        "label": "Confirm user ID",
+        "required": true,
+        "help": "Type the **User ID** again. Synap deletes nothing unless the two match exactly."
+    }
+]

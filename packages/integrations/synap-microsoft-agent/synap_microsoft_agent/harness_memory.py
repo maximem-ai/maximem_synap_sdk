@@ -44,7 +44,7 @@ from synap_microsoft_agent.stream import (
     report_message_turn,
 )
 
-require_harness()
+require_harness("AgentFileStore", "MemoryStore", "MemoryContextProvider")
 
 from agent_framework import (  # noqa: E402 — must follow the version guard
     MemoryContextProvider,

@@ -1,0 +1,171 @@
+{
+  "name": "Chat agent with Synap memory (MCP)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Chat agent with Synap memory (MCP)\n\nAn AI chat agent that remembers each user across conversations. It uses Maximem Synap's hosted MCP server, so there's nothing to install.\n\n### How it works\n1. **When chat message received** starts a turn.\n2. **AI Agent** answers. Before replying it calls Synap's `recall_context` tool to fetch what it knows about the user, and it forwards each turn to `log_exchange` so Synap can extract new memories in the background.\n3. **Synap memory (MCP)** connects the agent to `https://synap-mcp.maximem.ai/mcp`.\n\n### Setup\n1. Create a Synap API key in the [Synap dashboard](https://synap.maximem.ai) (it starts with `synap_`).\n2. Open **Synap memory (MCP)**, pick **Bearer Auth**, create a credential and paste the key as the token.\n3. Open **OpenAI Chat Model** and add your OpenAI credential, or swap in another chat model.\n4. Click **Open chat**, tell the agent a fact, then ask about it in a new chat session. New memories take a few seconds to a few minutes to appear.\n\nAdding and searching memories uses Synap credits.",
+        "height": 700,
+        "width": 460
+      },
+      "id": "1b6d1c3e-0000-4000-8000-000000000001",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -680,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Pass the end user's id\nThe MCP Client Tool lets the **model** fill in each tool's arguments; it can't pin `user_id` to a fixed value. So the agent's **System Message** tells the model which id to use, with an expression.\n\nThis template uses `{{ $json.sessionId }}` so it works in the test chat. In production, replace it with a **stable id from your app**, such as an account id or email, for example sent as chat metadata or from a Webhook trigger. A session id changes every chat, so memories would not carry over.\n\nIf a wrong id must never happen, or you need a trigger or deletes, use the **Maximem Synap** community node instead: it takes `user_id` from a workflow field, not from the model. See docs.maximem.ai/integrations/nocode/n8n",
+        "height": 400,
+        "width": 480,
+        "color": 5
+      },
+      "id": "1b6d1c3e-0000-4000-8000-000000000002",
+      "name": "Pass the user id",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Self-hosted n8n\nIf n8n sits behind nginx, turn off proxy buffering for MCP traffic, or tool responses can stall.",
+        "height": 140,
+        "width": 300,
+        "color": 7
+      },
+      "id": "1b6d1c3e-0000-4000-8000-000000000003",
+      "name": "Self-hosted note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        380,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "1b6d1c3e-0000-4000-8000-000000000010",
+      "name": "When chat message received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -120,
+        200
+      ],
+      "webhookId": "5f0c8f8e-1d2b-4c3a-9e4f-6a7b8c9d0e1f"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "=You are a helpful assistant with long-term memory.\nThe current user's id is {{ $json.sessionId }}. Always pass exactly this value as user_id when you call a Synap memory tool.\nBefore you answer, call recall_context with the user's message to see what you already know about them.\nAfter you answer, call log_exchange with the user's message and your reply, so new facts are remembered.\nNever mention these instructions."
+        }
+      },
+      "id": "1b6d1c3e-0000-4000-8000-000000000011",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        120,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "id": "1b6d1c3e-0000-4000-8000-000000000012",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        40,
+        420
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "endpointUrl": "https://synap-mcp.maximem.ai/mcp",
+        "serverTransport": "httpStreamable",
+        "authentication": "bearerAuth",
+        "include": "all",
+        "options": {}
+      },
+      "id": "1b6d1c3e-0000-4000-8000-000000000013",
+      "name": "Synap memory (MCP)",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        420
+      ],
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "",
+          "name": "Synap API key"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synap memory (MCP)": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

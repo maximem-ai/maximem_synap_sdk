@@ -1,0 +1,9 @@
+[
+    {
+        "name": "memory_id",
+        "type": "text",
+        "label": "Memory ID",
+        "required": true,
+        "help": "The memory's ID, for example from **Watch new memories** or **Search memories**."
+    }
+]

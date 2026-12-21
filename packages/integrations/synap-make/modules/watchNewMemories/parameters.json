@@ -1,0 +1,25 @@
+[
+    {
+        "name": "user_id",
+        "type": "text",
+        "label": "User ID",
+        "required": false,
+        "help": "Only watch memories about this end user. Leave blank to watch memories for every user in the Synap instance."
+    },
+    "rpc://customerIdField",
+    {
+        "name": "type",
+        "type": "text",
+        "label": "Memory type",
+        "required": false,
+        "help": "Only watch memories of this type, for example `fact` or `preference`. Leave blank for all types."
+    },
+    {
+        "name": "limit",
+        "type": "uinteger",
+        "label": "Limit",
+        "required": true,
+        "default": 10,
+        "help": "Maximum number of results to return during one execution cycle."
+    }
+]

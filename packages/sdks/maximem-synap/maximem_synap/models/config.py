@@ -46,6 +46,13 @@ class SDKConfig(BaseModel):
     timeouts: TimeoutConfig = Field(default_factory=TimeoutConfig)
     retry_policy: Optional[RetryPolicy] = Field(default_factory=RetryPolicy)
     log_level: str = "WARNING"
+    # Usage telemetry: call types, timings and status codes posted to
+    # /v1/telemetry/batch, plus the context-audit event on the gRPC stream.
+    # No message content. On by default; False (or SYNAP_TELEMETRY=0) sends
+    # none of it. Cache hits are still reported on the stream, because that
+    # report is how they are billed. SYNAP_TELEMETRY overrides this in
+    # either direction.
+    telemetry: bool = True
     # SDK-authoritative short-term context. When true the SDK serves
     # get_compacted/get_context_for_prompt from its local ShortTermContextStore
     # (the last compaction it was sent, plus the turns since), and falls back

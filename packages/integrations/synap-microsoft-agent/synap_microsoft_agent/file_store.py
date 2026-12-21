@@ -98,7 +98,7 @@ from synap_integrations_common import wrap_sdk_errors_async
 
 from synap_microsoft_agent._harness_compat import require_harness
 
-require_harness()
+require_harness("AgentFileStore")
 
 from agent_framework import (  # noqa: E402 — must follow the version guard
     AgentFileStore,

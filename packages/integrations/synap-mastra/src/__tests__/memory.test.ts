@@ -412,6 +412,22 @@ describe('SynapMemory thread management', () => {
     expect(got).toBeNull();
   });
 
+  it('updateThread changes title and metadata, keeps the rest', async () => {
+    const mem = new SynapMemory({ sdk: makeSdk(), userId: 'alice' });
+    await mem.saveThread({ thread: makeThread('t-1', 'alice', { topic: 'billing' }) });
+    const out = await mem.updateThread({ id: 't-1', title: 'Renamed', metadata: { topic: 'refunds' } });
+    expect(out.title).toBe('Renamed');
+    expect(out.metadata?.topic).toBe('refunds');
+    expect(out.resourceId).toBe('alice');
+    const got = await mem.getThreadById({ threadId: 't-1' });
+    expect(got?.title).toBe('Renamed');
+  });
+
+  it('updateThread throws for an unknown id', async () => {
+    const mem = new SynapMemory({ sdk: makeSdk(), userId: 'alice' });
+    await expect(mem.updateThread({ id: 'ghost', title: 'x' })).rejects.toThrow(/not found/);
+  });
+
   it('deleteThread is a no-op for unknown id (does not throw)', async () => {
     const mem = new SynapMemory({ sdk: makeSdk(), userId: 'alice' });
     await expect(mem.deleteThread('ghost-thread')).resolves.toBeUndefined();

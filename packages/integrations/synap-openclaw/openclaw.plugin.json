@@ -1,0 +1,107 @@
+{
+  "id": "synap",
+  "kind": "memory",
+  "name": "Maximem Synap Memory",
+  "description": "Per-person long-term memory for OpenClaw gateways that serve many people. Recalls before each reply and saves each exchange to Maximem Synap, keyed by channel and sender.",
+  "categories": ["memory"],
+  "setup": {
+    "providers": [
+      {
+        "id": "synap",
+        "envVars": ["SYNAP_API_KEY"]
+      }
+    ]
+  },
+  "contracts": {
+    "tools": ["memory_search", "memory_store", "memory_forget"],
+    "conversationAccess": ["read"]
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "apiKey": {
+        "type": "string",
+        "description": "Synap API key. Falls back to the SYNAP_API_KEY environment variable."
+      },
+      "baseUrl": {
+        "type": "string",
+        "default": "https://synap-cloud-prod.maximem.ai",
+        "description": "Synap API base URL. Change only for a staging or private deployment."
+      },
+      "autoRecall": {
+        "type": "boolean",
+        "default": true,
+        "description": "Recall the sender's memories before each reply."
+      },
+      "autoCapture": {
+        "type": "boolean",
+        "default": true,
+        "description": "Save each exchange to the sender's memory after the reply. Each saved turn uses Synap credits."
+      },
+      "recallTimeoutMs": {
+        "type": "integer",
+        "minimum": 100,
+        "maximum": 30000,
+        "default": 1500,
+        "description": "Longest time auto-recall may add to a turn. On timeout the turn goes ahead without Synap context."
+      },
+      "userIdTemplate": {
+        "type": "string",
+        "default": "{channel}:{sender}",
+        "description": "How a sender becomes a Synap user id. Placeholders: {channel}, {sender}, {account}, {agent}. Must contain {sender}."
+      },
+      "customerIdSource": {
+        "type": "string",
+        "enum": ["none", "static", "channel"],
+        "default": "none",
+        "description": "Where the Synap customer id comes from on company (B2B) accounts: none, static (customerId), or channel ({channel}:{chat id})."
+      },
+      "customerId": {
+        "type": "string",
+        "description": "Customer id used when customerIdSource is static."
+      },
+      "ownerUserId": {
+        "type": "string",
+        "description": "Synap user id for the gateway owner's own private chats (owner-private memory audience)."
+      },
+      "enableForget": {
+        "type": "boolean",
+        "default": false,
+        "description": "Register the memory_forget tool. Off by default because it deletes memories."
+      }
+    }
+  },
+  "uiHints": {
+    "apiKey": {
+      "label": "Synap API key",
+      "placeholder": "synap_...",
+      "sensitive": true,
+      "help": "Or set SYNAP_API_KEY in the gateway environment."
+    },
+    "baseUrl": {
+      "label": "API base URL",
+      "advanced": true
+    },
+    "recallTimeoutMs": {
+      "label": "Recall timeout (ms)",
+      "advanced": true
+    },
+    "userIdTemplate": {
+      "label": "User id template",
+      "advanced": true
+    },
+    "customerIdSource": {
+      "label": "Customer id source",
+      "help": "Company (B2B) accounts need a customer id. Individual-user accounts ignore it."
+    },
+    "ownerUserId": {
+      "label": "Owner user id",
+      "advanced": true
+    },
+    "enableForget": {
+      "label": "Enable memory_forget tool",
+      "advanced": true
+    }
+  }
+}

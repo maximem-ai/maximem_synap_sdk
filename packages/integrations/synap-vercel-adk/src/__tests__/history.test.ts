@@ -6,7 +6,7 @@
  * are what the summary already covers, and sending both duplicates them.
  */
 import { describe, it, expect, vi } from 'vitest';
-import type { LanguageModelV1Prompt } from '@ai-sdk/provider';
+import type { LanguageModelV4Prompt } from '@ai-sdk/provider';
 import {
   compactedHistoryFromResponse,
   fetchCompactedHistory,
@@ -25,10 +25,10 @@ const history = (turns: Array<['user' | 'assistant', string]> = []): CompactedHi
   compactionId: 'cmp_1',
 });
 
-function texts(prompt: LanguageModelV1Prompt): string[] {
+function texts(prompt: LanguageModelV4Prompt): string[] {
   return prompt.map((m) => {
     if (m.role === 'system') return `system:${m.content}`;
-    if (m.role === 'tool') return `tool:${m.content.map((p) => p.toolCallId).join(',')}`;
+    if (m.role === 'tool') return `tool:${m.content.map((p) => ('toolCallId' in p ? p.toolCallId : '')).join(',')}`;
     return `${m.role}:${m.content.map((p) => (p.type === 'text' ? p.text : p.type)).join('')}`;
   });
 }
@@ -96,7 +96,7 @@ describe('fetchCompactedHistory', () => {
 
 describe('spliceHistory', () => {
   it('replaces every earlier turn with the preamble and Synap\'s turns', () => {
-    const prompt: LanguageModelV1Prompt = [
+    const prompt: LanguageModelV4Prompt = [
       sys('Be brief.'),
       user('q1'), asst('a1'), user('q2'), asst('a2'), user('q3'), asst('a3'),
       user('now'),
@@ -111,11 +111,11 @@ describe('spliceHistory', () => {
   });
 
   it('keeps the current turn whole: tool call and result stay paired', () => {
-    const toolCall = { role: 'assistant' as const, content: [{ type: 'tool-call' as const, toolCallId: 't1', toolName: 'f', args: {} }] };
-    const toolResult = { role: 'tool' as const, content: [{ type: 'tool-result' as const, toolCallId: 't1', toolName: 'f', result: 1 }] };
-    const oldCall = { role: 'assistant' as const, content: [{ type: 'tool-call' as const, toolCallId: 'old', toolName: 'f', args: {} }] };
-    const oldResult = { role: 'tool' as const, content: [{ type: 'tool-result' as const, toolCallId: 'old', toolName: 'f', result: 0 }] };
-    const prompt: LanguageModelV1Prompt = [
+    const toolCall = { role: 'assistant' as const, content: [{ type: 'tool-call' as const, toolCallId: 't1', toolName: 'f', input: '{}' }] };
+    const toolResult = { role: 'tool' as const, content: [{ type: 'tool-result' as const, toolCallId: 't1', toolName: 'f', output: { type: 'json' as const, value: 1 } }] };
+    const oldCall = { role: 'assistant' as const, content: [{ type: 'tool-call' as const, toolCallId: 'old', toolName: 'f', input: '{}' }] };
+    const oldResult = { role: 'tool' as const, content: [{ type: 'tool-result' as const, toolCallId: 'old', toolName: 'f', output: { type: 'json' as const, value: 0 } }] };
+    const prompt: LanguageModelV4Prompt = [
       user('q1'), oldCall, oldResult, asst('a1'),
       user('now'), toolCall, toolResult,
     ];
@@ -130,13 +130,13 @@ describe('spliceHistory', () => {
   });
 
   it('does not repeat the current user message Synap has already recorded', () => {
-    const prompt: LanguageModelV1Prompt = [user('q1'), asst('a1'), user('now')];
+    const prompt: LanguageModelV4Prompt = [user('q1'), asst('a1'), user('now')];
     const out = spliceHistory(prompt, history([['user', 'q1'], ['assistant', 'a1'], ['user', 'now']]));
     expect(texts(out).filter((t) => t === 'user:now')).toHaveLength(1);
   });
 
   it('keeps turns the caller has that Synap has not recorded yet', () => {
-    const prompt: LanguageModelV1Prompt = [user('q1'), asst('a1'), user('q2'), asst('a2'), user('now')];
+    const prompt: LanguageModelV4Prompt = [user('q1'), asst('a1'), user('q2'), asst('a2'), user('now')];
     const out = spliceHistory(prompt, history([['user', 'q1'], ['assistant', 'a1']]));
     expect(texts(out)).toEqual([
       'system:<synap_conversation_history>\nSUMMARY\n</synap_conversation_history>',
@@ -145,7 +145,7 @@ describe('spliceHistory', () => {
   });
 
   it('drops a Synap block left in the prompt by an earlier pass', () => {
-    const prompt: LanguageModelV1Prompt = [sys('<synap_conversation_history>\nOLD\n</synap_conversation_history>'), user('q1'), user('now')];
+    const prompt: LanguageModelV4Prompt = [sys('<synap_conversation_history>\nOLD\n</synap_conversation_history>'), user('q1'), user('now')];
     const out = spliceHistory(prompt, history());
     expect(texts(out).filter((t) => t.includes('OLD'))).toHaveLength(0);
     expect(isSynapHistory(history().preamble)).toBe(true);

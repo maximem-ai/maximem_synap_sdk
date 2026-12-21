@@ -10,6 +10,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createSynapMiddleware } from '../middleware.js';
 import { AnticipationCache } from '../context/anticipation-cache.js';
+import { genResult } from './helpers/v4.js';
 
 interface Sent { [k: string]: unknown }
 
@@ -29,7 +30,6 @@ function harness() {
     customerId: 'cus1',
     conversationId: 'c1',
     injectContext: false,
-    writeMemory: false,
   });
   return { middleware, sent };
 }
@@ -45,10 +45,9 @@ describe('a non-streaming call', () => {
   it('reports the tool the model asked for', async () => {
     const { middleware, sent } = harness();
     await middleware.wrapGenerate?.({
-      doGenerate: async () => ({
-        text: 'Your order shipped.',
-        toolCalls: [{ toolName: 'lookup_order', toolCallId: 'call_1', args: { id: 'A-1' } }],
-      }),
+      doGenerate: async () => genResult('Your order shipped.', [
+        { type: 'tool-call', toolName: 'lookup_order', toolCallId: 'call_1', input: '{"id":"A-1"}' },
+      ]),
       params: { prompt: [] },
     } as never);
     await settle();
@@ -65,7 +64,7 @@ describe('a non-streaming call', () => {
     // made the server file every reasoning step as the final answer.
     const { middleware, sent } = harness();
     await middleware.wrapGenerate?.({
-      doGenerate: async () => ({ text: 'done', reasoning: 'Check the order first.' }),
+      doGenerate: async () => genResult('done', [{ type: 'reasoning', text: 'Check the order first.' }]),
       params: { prompt: [] },
     } as never);
     await settle();
@@ -80,7 +79,7 @@ describe('a non-streaming call', () => {
   it('sends no reasoning event when the provider returned none', async () => {
     const { middleware, sent } = harness();
     await middleware.wrapGenerate?.({
-      doGenerate: async () => ({ text: 'done' }),
+      doGenerate: async () => genResult('done'),
       params: { prompt: [] },
     } as never);
     await settle();
@@ -114,8 +113,8 @@ describe('a streaming call', () => {
   it('reports a tool call mid-stream', async () => {
     const { middleware, sent } = harness();
     const out = await middleware.wrapStream?.(streamOf([
-      { type: 'tool-call', toolName: 'lookup_order', toolCallId: 'call_1', args: { id: 1 } },
-      { type: 'text-delta', textDelta: 'shipped' },
+      { type: 'tool-call', toolName: 'lookup_order', toolCallId: 'call_1', input: '{"id":1}' },
+      { type: 'text-delta', id: 't', delta: 'shipped' },
     ]) as never);
     await drain((out as { stream: ReadableStream }).stream);
     await settle();
@@ -127,9 +126,9 @@ describe('a streaming call', () => {
     // One thought is one step. A stream event per token would be noise.
     const { middleware, sent } = harness();
     const out = await middleware.wrapStream?.(streamOf([
-      { type: 'reasoning', textDelta: 'Check the ' },
-      { type: 'reasoning', textDelta: 'order first.' },
-      { type: 'text-delta', textDelta: 'shipped' },
+      { type: 'reasoning-delta', id: 'r', delta: 'Check the ' },
+      { type: 'reasoning-delta', id: 'r', delta: 'order first.' },
+      { type: 'text-delta', id: 't', delta: 'shipped' },
     ]) as never);
     await drain((out as { stream: ReadableStream }).stream);
     await settle();
@@ -143,9 +142,9 @@ describe('a streaming call', () => {
     // Reporting must not change what the caller receives.
     const { middleware } = harness();
     const parts = [
-      { type: 'tool-call', toolName: 't', toolCallId: '1', args: {} },
-      { type: 'reasoning', textDelta: 'hm' },
-      { type: 'text-delta', textDelta: 'hi' },
+      { type: 'tool-call', toolName: 't', toolCallId: '1', input: '{}' },
+      { type: 'reasoning-delta', id: 'r', delta: 'hm' },
+      { type: 'text-delta', id: 't', delta: 'hi' },
     ];
     const out = await middleware.wrapStream?.(streamOf(parts) as never);
     const seen: unknown[] = [];

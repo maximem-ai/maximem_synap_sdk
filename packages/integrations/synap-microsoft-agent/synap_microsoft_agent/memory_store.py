@@ -120,7 +120,7 @@ from synap_integrations_common import (
 
 from synap_microsoft_agent._harness_compat import require_harness
 
-require_harness()
+require_harness("MemoryStore", "MemoryIndexEntry", "MemoryTopicRecord")
 
 from agent_framework import (  # noqa: E402 — must follow the version guard
     MemoryIndexEntry,

@@ -1,0 +1,56 @@
+[
+    {
+        "name": "conversation_id",
+        "type": "text",
+        "label": "Conversation ID",
+        "required": true,
+        "help": "Your own ID for the conversation. Use the same ID for every message in the same conversation."
+    },
+    {
+        "name": "role",
+        "type": "select",
+        "label": "Role",
+        "required": true,
+        "default": "user",
+        "options": [
+            {
+                "label": "User",
+                "value": "user"
+            },
+            {
+                "label": "Assistant",
+                "value": "assistant"
+            }
+        ],
+        "help": "Who sent the message: the end user or your assistant."
+    },
+    {
+        "name": "content",
+        "type": "text",
+        "label": "Message",
+        "required": true,
+        "multiline": true
+    },
+    {
+        "name": "timestamp",
+        "type": "date",
+        "label": "Message time",
+        "required": false,
+        "help": "Map the time the message was sent in the source app, for example the chat message's timestamp. When it's set, a retry of this module can't log the same message twice. Leave blank to use the time Synap receives it; a retry may then log the message twice."
+    },
+    {
+        "name": "user_id",
+        "type": "text",
+        "label": "User ID",
+        "required": true,
+        "help": "Your own stable ID for the end user, for example the contact ID from your CRM. Use the same ID every time for the same person. Use test IDs such as `test-user-1` while you build the scenario."
+    },
+    "rpc://customerIdField",
+    {
+        "name": "session_id",
+        "type": "text",
+        "label": "Session ID",
+        "required": false,
+        "help": "Your own ID for the session, if you group conversations into sessions. Leave blank to let Synap assign one."
+    }
+]

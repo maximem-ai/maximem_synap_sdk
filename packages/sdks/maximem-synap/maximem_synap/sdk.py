@@ -346,6 +346,10 @@ async def _emit_context_assembled_event(
     try:
         if not sdk.instance.is_listening:
             return
+        # Telemetry off: send no audit event. The server's watcher records
+        # its own snapshot of the fetch instead.
+        if not sdk._is_telemetry_enabled():
+            return
 
         # Collect final item ids across the standard memory categories.
         final_ids: List[str] = []
@@ -1471,6 +1475,21 @@ class MaximemSynapSDK:
         self._st_authoritative_enabled = enabled
         return enabled
 
+    def _is_telemetry_enabled(self) -> bool:
+        """Whether usage telemetry is sent.
+
+        Resolution order, like ``_is_st_verbatim_overlay``:
+          1. Env var ``SYNAP_TELEMETRY`` (truthy enables, falsy disables).
+          2. ``SDKConfig.telemetry`` (defaults True).
+        Read at use time, so ``configure()`` cannot undo the env override.
+        """
+        env_val = os.environ.get("SYNAP_TELEMETRY", "").strip().lower()
+        if env_val in {"0", "false", "no", "off"}:
+            return False
+        if env_val in {"1", "true", "yes", "on"}:
+            return True
+        return bool(getattr(self._config, "telemetry", True))
+
     def _is_st_verbatim_overlay(self) -> bool:
         """Whether to overlay the SDK's local verbatim short-term tail onto
         fetch responses (read-your-writes freshness).
@@ -1884,9 +1903,10 @@ class MaximemSynapSDK:
             self._turn_store = on_disk
             self._st_store.attach_archive(on_disk)
 
-        if self._local_mode:
-            # Nothing is sent to /v1/telemetry. A disabled collector keeps the
-            # many emit call sites working as no-ops.
+        if self._local_mode or not self._is_telemetry_enabled():
+            # Nothing is sent to /v1/telemetry (local mode, or telemetry
+            # switched off). A disabled collector keeps the many emit call
+            # sites working as no-ops.
             self._telemetry_collector = TelemetryCollector(
                 instance_id=self.instance_id,
                 client_id=self._client_id,

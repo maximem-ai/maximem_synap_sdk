@@ -1,0 +1,9 @@
+{
+    "response": {
+        "limit": 150,
+        "output": {
+            "label": "{{substring(item.content, 0, 80)}}",
+            "date": "{{item.created_at}}"
+        }
+    }
+}

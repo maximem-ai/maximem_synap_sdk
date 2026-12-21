@@ -1,0 +1,32 @@
+[
+    {
+        "name": "fileName",
+        "type": "filename",
+        "label": "File name",
+        "required": true,
+        "semantic": "file:name",
+        "help": "The file name with its extension, for example `contract.pdf`."
+    },
+    {
+        "name": "data",
+        "type": "buffer",
+        "label": "Data",
+        "required": true,
+        "semantic": "file:data"
+    },
+    {
+        "name": "user_id",
+        "type": "text",
+        "label": "User ID",
+        "required": true,
+        "help": "Your own stable ID for the end user, for example the contact ID from your CRM. Use the same ID every time for the same person. Use test IDs such as `test-user-1` while you build the scenario."
+    },
+    "rpc://customerIdField",
+    {
+        "name": "document_type",
+        "type": "text",
+        "label": "Document type",
+        "required": false,
+        "help": "The kind of document, for example `contract` or `invoice`. Leave blank to let Synap detect it."
+    }
+]

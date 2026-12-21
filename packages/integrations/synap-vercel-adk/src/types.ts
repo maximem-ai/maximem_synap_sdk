@@ -1,4 +1,25 @@
-// ─── Provider configuration ──────────────────────────────────────────────────
+import type { AnticipationCache } from './context/anticipation-cache.js';
+import type { GrpcStreamClient } from './grpc/stream-client.js';
+
+// ─── Streaming anticipation (opt-in, `@maximem/synap-vercel-adk/anticipation`) ──
+
+/** Opens the gRPC stream on first use and hands it back on later calls. Never throws. */
+export interface StreamSource {
+  ensure(): Promise<GrpcStreamClient | null>;
+  stop(): Promise<void>;
+}
+
+/**
+ * Streaming anticipation, made by `synapAnticipation()` from the
+ * `@maximem/synap-vercel-adk/anticipation` entry point. Only that entry point
+ * loads gRPC, so an app that never imports it bundles none.
+ */
+export interface SynapAnticipationPlugin {
+  readonly cache: AnticipationCache;
+  start(credentials: () => Credentials | null): StreamSource;
+}
+
+// ─── gRPC connection settings (anticipation only) ────────────────────────────
 
 export interface SynapProviderOptions {
   /** API key (sk-...). Falls back to SYNAP_API_KEY env var. */

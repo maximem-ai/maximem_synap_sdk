@@ -1,12 +1,13 @@
 import type { Credentials, SynapModelOptions } from '../types.js';
 import type { GrpcStreamClient } from '../grpc/stream-client.js';
-import { isSynapHistory } from '../history.js';
+import { isSynapHistory, withTimeout } from '../history.js';
 import { newCorrelationId } from '../util/correlation.js';
-import { SDK_VERSION } from '../version.js';
+import { USER_AGENT } from '../version.js';
 import { scopeField } from '../util/scope.js';
 import { ensureIdsMatchPath, fingerprint } from '../scope-guard.js';
 
 const DEFAULT_BASE_URL = 'https://synap-cloud-prod.maximem.ai';
+const SAVE_TIMEOUT_MS = 10_000;
 
 export interface RecordTurnParams {
   credentials: Credentials;
@@ -109,9 +110,11 @@ export async function recordTurn(params: RecordTurnParams): Promise<boolean> {
         'X-Instance-ID': credentials.instance_id,
         'X-Correlation-ID': correlationId,
         'Content-Type': 'application/json',
-        'User-Agent': `@maximem/synap-vercel-adk/${SDK_VERSION}`,
+        'User-Agent': USER_AGENT,
       },
       body: JSON.stringify(body),
+      // Bounded: a save runs in the background and must not hang there forever.
+      signal: withTimeout(undefined, SAVE_TIMEOUT_MS),
     });
     // Checked: `fetch` does not throw on a 404, and not looking is how a write
     // to a wrong route went unnoticed for as long as it did.

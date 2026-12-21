@@ -1,0 +1,18 @@
+{
+    "url": "/v1/memories",
+    "method": "POST",
+    "headers": {
+        "Idempotency-Key": "{{idempotencyKey('make', 'add_memory', parameters.user_id, parameters.customer_id, parameters.conversation_id, parameters.document)}}"
+    },
+    "body": {
+        "document": "{{parameters.document}}",
+        "user_id": "{{parameters.user_id}}",
+        "customer_id": "{{parameters.customer_id}}",
+        "conversation_id": "{{parameters.conversation_id}}",
+        "document_type": "{{parameters.document_type}}",
+        "metadata": "{{if(length(parameters.metadata) > 0, toCollection(parameters.metadata, 'key', 'value'), undefined)}}"
+    },
+    "response": {
+        "output": "{{body}}"
+    }
+}

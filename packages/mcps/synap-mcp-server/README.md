@@ -13,13 +13,46 @@ verbatim to `synap-cloud`, which owns auth.
 - Public endpoint (prod): `https://synap-mcp.maximem.ai/mcp`
 - Health: `https://synap-mcp.maximem.ai/health`
 
+## Sign in (OAuth)
+
+With `SYNAP_MCP_OAUTH_ENABLED=true`, a client can connect with the URL alone: Claude,
+ChatGPT, Cursor, n8n and Vercel Connect send the user to Synap's sign-in, the user
+picks the account and instance and approves, and the client gets a token. Pasted
+`synap_` keys keep working exactly as before. With the flag off (the default), none
+of this exists and the server behaves as it always has.
+
+How the server takes part (it is the resource server; the authorization server is
+synap-cloud at `SYNAP_OAUTH_ISSUER`):
+
+- `/mcp` with no `Authorization` header answers `401` with
+  `WWW-Authenticate: Bearer scope="memory:read memory:write", resource_metadata="https://synap-mcp.maximem.ai/.well-known/oauth-protected-resource/mcp"`.
+  That challenge is what starts sign-in in the client.
+- `GET /.well-known/oauth-protected-resource/mcp` (and `/.well-known/oauth-protected-resource`)
+  returns the RFC 9728 metadata: `resource` (exactly `SYNAP_MCP_RESOURCE`),
+  `authorization_servers`, `scopes_supported`. No token needed.
+- `Bearer synap_...` passes straight through. Any other Bearer must be an RS256 access
+  token signed by a key in `{issuer}/.well-known/jwks.json`, with the right `iss`,
+  `aud` (= `SYNAP_MCP_RESOURCE`) and an unexpired `exp`; otherwise `401
+  error="invalid_token"`. The JWKS is cached for 10 minutes and refetched (at most
+  once a minute) when a token names an unknown `kid`.
+- Either way the `Authorization` header is forwarded to synap-cloud unchanged, and
+  the backend checks the token again and maps it to the credential the sign-in
+  created. Billing, rate limits and revocation stay on the existing path.
+- Scopes: `memory:read` for every read tool, `memory:write` for `log_exchange`. A
+  token without `memory:write` doesn't see `log_exchange` in `tools/list`, and
+  calling it gets `403` with `error="insufficient_scope"`.
+
+Every tool carries a `title` and explicit annotations (`readOnlyHint`,
+`destructiveHint`, `idempotentHint`, `openWorldHint`). Only `log_exchange` writes, it
+only adds, and there are no delete tools.
+
 ## Tools
 
 | Tool | REST operation | Notes |
 |---|---|---|
 | `log_exchange` | `POST /api/v1/memories/create` (`mode=long-range`) | Forward every turn; extraction decides what persists. `user_id` scopes per end-user, `customer_id` is B2B only (see Scoping); optional `conversation_id`. |
 | `recall_context` | `POST /v1/context/{client\|user\|customer}/fetch` (`mode=fast`) | Hot path; no IDs ⇒ client scope. `customer` scope is B2B only. |
-| `list_recent_memories` | broad `/v1/context/.../fetch` (no query) | Debug / "test my memory". Same scoping rules. |
+| `list_recent_memories` | `GET /api/v1/memories` | Extracted memories, newest first (not a search). Optional `user_id`, `customer_id` (B2B only), `memory_type`; `max_results` 1 to 100. Debug / "what did Synap learn lately". Same scoping rules. |
 | `check_memory_status` | `GET /api/v1/memories/status/{id}` | Takes no scope ids: the `ingestion_id` already identifies the write. |
 
 ### Agent query and navigation tools (off by default)
@@ -58,7 +91,7 @@ both modes. Note: client-scope writes are not surfaced on the dashboard Memories
 Fill `user_id` from an n8n expression / Gumloop input, and pass the same value on
 `log_exchange` and `recall_context` so writes and reads address the same person.
 
-**Host header.** The server disables the MCP transport's DNS-rebinding check (it sits behind a proxy + Bearer auth), so any reverse proxy can forward the real `Host` — no Host-rewrite hack needed.
+**Host header.** The MCP transport's DNS-rebinding check is on (`MCP_DNS_REBINDING_PROTECTION`, default `true`): `/mcp` answers only a `Host` on `MCP_ALLOWED_HOSTS`. A reverse proxy must forward the real public `Host` (for example `synap-mcp.maximem.ai`), not rewrite it. The `/.well-known/` and `/health` routes are outside `/mcp` and not subject to the check.
 
 ## Run locally
 
@@ -126,11 +159,18 @@ pytest -q
 | `MCP_DEFAULT_MAX_RESULTS` | `10` | Default recall result count. |
 | `MCP_STREAM_EVENTS` | `false` | Also report a logged exchange as a conversation turn for anticipation. See above before enabling. |
 | `MCP_EVENTS_TIMEOUT_S` | `4` | Turn-report timeout. Best effort; a miss never changes a tool's answer. |
+| `SYNAP_MCP_OAUTH_ENABLED` | `false` | Sign-in (OAuth). Off: no challenge, no metadata routes, no token checks, all tools listed: today's behaviour. |
+| `SYNAP_OAUTH_ISSUER` | `https://api.maximem.ai` | Authorization server (token `iss`, and the one entry in `authorization_servers`). |
+| `SYNAP_MCP_RESOURCE` | `https://synap-mcp.maximem.ai/mcp` | This server's public MCP URL: the token `aud` and the metadata `resource`. Must match what clients add, exactly. |
+| `SYNAP_OAUTH_JWKS_URL` | `{issuer}/.well-known/jwks.json` | Override for where signing keys are fetched (e.g. an internal URL). |
+| `MCP_DNS_REBINDING_PROTECTION` | `true` | Host/Origin allowlist on `/mcp`. |
+| `MCP_ALLOWED_HOSTS` | `synap-mcp.maximem.ai,localhost,...` | Hosts `/mcp` answers. |
 | `LOG_LEVEL` | `INFO` | Log level. |
 | `ENVIRONMENT` | `production` | Reported in `/health`. |
 
-No Synap API key is configured on the server — the end user's key arrives per-request as a
-Bearer token.
+No Synap API key or signing secret is configured on the server: the end user's key or
+access token arrives per request as a Bearer token, and only the issuer's public keys
+are fetched.
 
 See the [Synap MCP documentation](https://docs.maximem.ai/integrations/mcp) for platform setup guides
 (Gumloop, n8n) and deployment details.

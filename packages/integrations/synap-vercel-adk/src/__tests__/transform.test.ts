@@ -18,7 +18,7 @@ import {
   promptToTranscript,
 } from '../transform/messages.js';
 import type { RawContextItem, FetchedContext } from '../types.js';
-import type { LanguageModelV1Prompt } from '@ai-sdk/provider';
+import type { LanguageModelV4Prompt } from '@ai-sdk/provider';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -326,10 +326,10 @@ describe('buildContextSystemBlock', () => {
 // ─── injectContextIntoPrompt ──────────────────────────────────────────────
 
 describe('injectContextIntoPrompt', () => {
-  const userOnly: LanguageModelV1Prompt = [
+  const userOnly: LanguageModelV4Prompt = [
     { role: 'user', content: [{ type: 'text', text: 'Hello' }] },
   ];
-  const withSystem: LanguageModelV1Prompt = [
+  const withSystem: LanguageModelV4Prompt = [
     { role: 'system', content: 'You are an assistant.' },
     { role: 'user', content: [{ type: 'text', text: 'Hello' }] },
   ];
@@ -365,7 +365,7 @@ describe('injectContextIntoPrompt', () => {
   });
 
   it('preserves non-system messages in their original order', () => {
-    const multiTurn: LanguageModelV1Prompt = [
+    const multiTurn: LanguageModelV4Prompt = [
       { role: 'system', content: 'Sys' },
       { role: 'user', content: [{ type: 'text', text: 'First' }] },
       { role: 'assistant', content: [{ type: 'text', text: 'Reply' }] },
@@ -387,14 +387,14 @@ describe('extractSearchQuery', () => {
   });
 
   it('returns empty array when no user messages', () => {
-    const prompt: LanguageModelV1Prompt = [
+    const prompt: LanguageModelV4Prompt = [
       { role: 'system', content: 'System message' },
     ];
     expect(extractSearchQuery(prompt)).toEqual([]);
   });
 
   it('extracts text from the last user message', () => {
-    const prompt: LanguageModelV1Prompt = [
+    const prompt: LanguageModelV4Prompt = [
       { role: 'user', content: [{ type: 'text', text: 'first question' }] },
       { role: 'assistant', content: [{ type: 'text', text: 'reply' }] },
       { role: 'user', content: [{ type: 'text', text: 'second question' }] },
@@ -403,7 +403,7 @@ describe('extractSearchQuery', () => {
   });
 
   it('concatenates multiple text parts in last user message', () => {
-    const prompt: LanguageModelV1Prompt = [
+    const prompt: LanguageModelV4Prompt = [
       { role: 'user', content: [{ type: 'text', text: 'part A' }, { type: 'text', text: 'part B' }] },
     ];
     // The product joins parts with ' ' → 'part A part B'
@@ -411,11 +411,11 @@ describe('extractSearchQuery', () => {
   });
 
   it('ignores non-text content parts (e.g. image)', () => {
-    const prompt: LanguageModelV1Prompt = [
+    const prompt: LanguageModelV4Prompt = [
       {
         role: 'user',
         content: [
-          { type: 'image', image: new Uint8Array() as unknown as URL, mimeType: 'image/png' },
+          { type: 'file', data: new Uint8Array() as never, mediaType: 'image/png' },
           { type: 'text', text: 'describe this' },
         ],
       },
@@ -425,7 +425,7 @@ describe('extractSearchQuery', () => {
 
   it('truncates query at 512 characters', () => {
     const long = 'a'.repeat(1000);
-    const prompt: LanguageModelV1Prompt = [
+    const prompt: LanguageModelV4Prompt = [
       { role: 'user', content: [{ type: 'text', text: long }] },
     ];
     const result = extractSearchQuery(prompt);
@@ -434,11 +434,11 @@ describe('extractSearchQuery', () => {
   });
 
   it('returns empty array when user content has only non-text parts', () => {
-    const prompt: LanguageModelV1Prompt = [
+    const prompt: LanguageModelV4Prompt = [
       {
         role: 'user',
         content: [
-          { type: 'image', image: new Uint8Array() as unknown as URL, mimeType: 'image/png' },
+          { type: 'file', data: new Uint8Array() as never, mediaType: 'image/png' },
         ],
       },
     ];
@@ -446,7 +446,7 @@ describe('extractSearchQuery', () => {
   });
 
   it('returns a single-element array with the text', () => {
-    const prompt: LanguageModelV1Prompt = [
+    const prompt: LanguageModelV4Prompt = [
       { role: 'user', content: [{ type: 'text', text: 'What is sharding?' }] },
     ];
     const result = extractSearchQuery(prompt);
@@ -463,7 +463,7 @@ describe('promptToTranscript', () => {
   });
 
   it('filters out system messages', () => {
-    const prompt: LanguageModelV1Prompt = [
+    const prompt: LanguageModelV4Prompt = [
       { role: 'system', content: 'You are helpful.' },
       { role: 'user', content: [{ type: 'text', text: 'hi' }] },
     ];
@@ -473,7 +473,7 @@ describe('promptToTranscript', () => {
   });
 
   it('includes user and assistant messages', () => {
-    const prompt: LanguageModelV1Prompt = [
+    const prompt: LanguageModelV4Prompt = [
       { role: 'user', content: [{ type: 'text', text: 'hello' }] },
       { role: 'assistant', content: [{ type: 'text', text: 'hi there' }] },
     ];
@@ -485,7 +485,7 @@ describe('promptToTranscript', () => {
   });
 
   it('joins multiple text parts in a single message', () => {
-    const prompt: LanguageModelV1Prompt = [
+    const prompt: LanguageModelV4Prompt = [
       { role: 'user', content: [{ type: 'text', text: 'part 1' }, { type: 'text', text: ' part 2' }] },
     ];
     const result = promptToTranscript(prompt);
@@ -493,11 +493,11 @@ describe('promptToTranscript', () => {
   });
 
   it('filters out non-text content parts', () => {
-    const prompt: LanguageModelV1Prompt = [
+    const prompt: LanguageModelV4Prompt = [
       {
         role: 'user',
         content: [
-          { type: 'image', image: new Uint8Array() as unknown as URL, mimeType: 'image/png' },
+          { type: 'file', data: new Uint8Array() as never, mediaType: 'image/png' },
           { type: 'text', text: 'describe this image' },
         ],
       },
@@ -507,11 +507,11 @@ describe('promptToTranscript', () => {
   });
 
   it('drops messages with no text content (only non-text parts)', () => {
-    const prompt: LanguageModelV1Prompt = [
+    const prompt: LanguageModelV4Prompt = [
       {
         role: 'user',
         content: [
-          { type: 'image', image: new Uint8Array() as unknown as URL, mimeType: 'image/png' },
+          { type: 'file', data: new Uint8Array() as never, mediaType: 'image/png' },
         ],
       },
     ];
@@ -520,7 +520,7 @@ describe('promptToTranscript', () => {
   });
 
   it('preserves original message order', () => {
-    const prompt: LanguageModelV1Prompt = [
+    const prompt: LanguageModelV4Prompt = [
       { role: 'user', content: [{ type: 'text', text: 'q1' }] },
       { role: 'assistant', content: [{ type: 'text', text: 'a1' }] },
       { role: 'user', content: [{ type: 'text', text: 'q2' }] },

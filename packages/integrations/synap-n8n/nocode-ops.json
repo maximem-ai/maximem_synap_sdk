@@ -1,0 +1,14 @@
+{
+  "app": "n8n",
+  "ops": [
+    {"module": "new_memory", "operationId": "memories_list", "fields": ["limit", "user_id", "customer_id", "type", "cursor"]},
+    {"module": "add_memory", "operationId": "memories_create", "fields": ["document", "user_id", "customer_id", "conversation_id", "document_type", "metadata", "Idempotency-Key"]},
+    {"module": "log_message", "operationId": "conversations_messages", "fields": ["conversation_id", "role", "content", "user_id", "customer_id", "session_id", "timestamp", "Idempotency-Key"]},
+    {"module": "upload_document", "operationId": "memories_upload", "fields": ["file", "user_id", "relationship_type", "customer_id", "document_type", "Idempotency-Key"]},
+    {"module": "search_memory", "operationId": "context_fetch_user", "fields": ["search_query", "user_id", "customer_id", "max_results", "response_shape"]},
+    {"module": "search_memory", "operationId": "context_fetch_customer", "fields": ["search_query", "customer_id", "max_results", "response_shape"]},
+    {"module": "get_memory", "operationId": "memories_get", "fields": ["memory_id"]},
+    {"module": "delete_memory", "operationId": "memories_delete", "fields": ["memory_id"]},
+    {"module": "delete_user_data", "operationId": "data_delete", "fields": ["scope", "user_id", "customer_id", "confirm"]}
+  ]
+}

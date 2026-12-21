@@ -1,0 +1,27 @@
+[
+    {
+        "name": "scope",
+        "type": "text",
+        "label": "Scope"
+    },
+    {
+        "name": "status",
+        "type": "text",
+        "label": "Status"
+    },
+    {
+        "name": "continue",
+        "type": "boolean",
+        "label": "Continue"
+    },
+    {
+        "name": "dry_run",
+        "type": "boolean",
+        "label": "Dry run"
+    },
+    {
+        "name": "purge_after",
+        "type": "date",
+        "label": "Purge after"
+    }
+]

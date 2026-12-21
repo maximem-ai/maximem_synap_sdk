@@ -1,0 +1,10 @@
+{
+    "memory_id": "mem_003",
+    "deleted_at": "2026-12-15T11:00:00Z",
+    "status": "deleted",
+    "permanent": false,
+    "purge_after": "2027-01-14T11:00:00Z",
+    "fully_removed": true,
+    "source_text_kept": false,
+    "still_present_in": []
+}
