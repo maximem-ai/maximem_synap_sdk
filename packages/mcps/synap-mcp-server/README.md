@@ -1,5 +1,7 @@
 # synap-mcp-server
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-maximem-ai-maximem-synap-sdk-ce31b873/badge.svg)](https://www.tensorblock.co/mcp/servers/github-maximem-ai-maximem-synap-sdk-ce31b873)
+
 [![Maximem Synap MCP connector – tool definition quality and endpoint health on Glama](https://glama.ai/mcp/connectors/ai.maximem/synap/badges/score.svg)](https://glama.ai/mcp/connectors/ai.maximem/synap)
 
 Hosted remote **MCP server** (Streamable HTTP) that re-fronts the existing Synap public
